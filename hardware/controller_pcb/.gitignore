@@ -1,0 +1,9 @@
+# Intermediate build output: netlist, router files, check reports.
+build/
+# Freerouting's own log folder and KiCad's per-user window state and caches.
+logs/
+*.kicad_prl
+fp-info-cache
+*-backups/
+*.lck
+__pycache__/

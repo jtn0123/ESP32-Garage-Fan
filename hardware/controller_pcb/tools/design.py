@@ -1,0 +1,492 @@
+"""The circuit: every part, its footprint, its JLCPCB number and its nets.
+
+This file is the single source for the schematic. `gen_sch.py` turns it into
+`fan_controller.kicad_sch`; the PCB is then built from the netlist KiCad
+exports from that schematic, so the two cannot drift.
+
+Net map values: a net name, or NC for a pin deliberately left open. Keys are
+pin numbers, or pin names when a name covers several pins (the module's GND).
+"""
+
+NC = "NC"
+PARTS = []
+
+R0603 = "Resistor_SMD:R_0603_1608Metric"
+C0603 = "Capacitor_SMD:C_0603_1608Metric"
+C0805 = "Capacitor_SMD:C_0805_2012Metric"
+SOT23_6 = "Package_TO_SOT_SMD:SOT-23-6"
+TACT = "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"
+TP = "TestPoint:TestPoint_Pad_D1.5mm"
+HOLE = "MountingHole:MountingHole_2.7mm_M2.5"
+
+# LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17.
+R_LCSC = {
+    "470": "C23179",
+    "1k": "C21190",
+    "4.7k": "C23162",
+    "5.1k": "C23186",
+    "10k": "C25804",
+    "47k": "C25819",
+    "100k": "C25803",
+    "180k": "C22827",
+    "210k": "C22952",
+    "620k": "C23219",
+    "1M": "C22935",
+    "2M": "C22976",
+}
+C_LCSC = {
+    "1n": ("C1588", C0603),
+    "100n": ("C14663", C0603),
+    "1u": ("C15849", C0603),
+    "10u": ("C15850", C0805),
+    "22u": ("C45783", C0805),
+}
+
+
+def part(ref, sym, value, fp, lcsc, nets, group, at=None, note=""):
+    PARTS.append(
+        dict(
+            ref=ref,
+            sym=sym,
+            value=value,
+            fp=fp,
+            lcsc=lcsc,
+            nets=nets,
+            group=group,
+            at=at,
+            note=note,
+        )
+    )
+
+
+def R(ref, value, a, b, group):
+    part(ref, "Device:R", value, R0603, R_LCSC[value], {"1": a, "2": b}, group)
+
+
+def C(ref, value, a, b, group):
+    lcsc, fp = C_LCSC[value]
+    part(ref, "Device:C", value, fp, lcsc, {"1": a, "2": b}, group)
+
+
+# ---------------------------------------------------------------- fan port
+# The fan SOURCES 5 V on pin 1 and takes PWM on D+. It is not USB.
+part(
+    "J1",
+    "Connector:USB_A",
+    "FAN (not USB)",
+    "Connector_USB:USB_A_Molex_67643_Horizontal",
+    "C46407",
+    {"1": "FAN_VBUS", "2": "FAN_DM", "3": "FAN_DP", "4": "GND", "SH": "GND"},
+    "fan",
+    at=(0, 17.78),
+)
+part(
+    "U8",
+    "Power_Protection:USBLC6-2SC6",
+    "USBLC6-2SC6",
+    SOT23_6,
+    "C7519",
+    {"1": "FAN_DM", "6": "FAN_DM", "3": "FAN_DP", "4": "FAN_DP", "5": "FAN_VBUS", "2": "GND"},
+    "fan",
+    at=(38.1, 17.78),
+)
+# Buffer runs from the fan's own 5 V, so it cannot drive an unpowered fan.
+# /OE is tied low; the pull-down on A holds the line LOW (= fan off on this
+# rig, see docs/HARDWARE.md "polarity gotcha") whenever the ESP32 is in reset.
+part(
+    "U5",
+    "74xGxx:74AHCT1G125",
+    "SN74AHCT1G125",
+    "Package_TO_SOT_SMD:SOT-23-5",
+    "C7484",
+    {"1": "GND", "2": "FAN_PWM", "3": "GND", "4": "FAN_DRV", "5": "FAN_VBUS"},
+    "fan",
+    at=(81.28, 17.78),
+)
+R("R17", "470", "FAN_DRV", "FAN_DP", "fan")
+R("R16", "10k", "FAN_PWM", "GND", "fan")
+R("R18", "10k", "FAN_VBUS", "FAN_DM", "fan")
+R("R1", "4.7k", "FAN_VBUS", "GND", "fan")  # bleed: rail is truly 0 V when fan is off
+C("C3", "1u", "FAN_VBUS", "GND", "fan")
+C("C4", "100n", "FAN_VBUS", "GND", "fan")
+part(
+    "D1",
+    "Device:D_Schottky",
+    "SS14",
+    "Diode_SMD:D_SMA",
+    "C2480",
+    {"2": "FAN_VBUS", "1": "VIN_OR"},
+    "fan",
+)
+
+# ------------------------------------------------------------ service USB-C
+part(
+    "J2",
+    "Connector:USB_C_Receptacle_USB2.0_16P",
+    "USB-C service",
+    "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+    "C165948",
+    {
+        "VBUS": "USBC_VBUS",
+        "GND": "GND",
+        "CC1": "CC1",
+        "CC2": "CC2",
+        "D-": "USB_DM",
+        "D+": "USB_DP",
+        "SBU1": NC,
+        "SBU2": NC,
+        "SHIELD": "GND",
+    },
+    "usbc",
+    at=(0, 27.94),
+)
+part(
+    "U7",
+    "Power_Protection:USBLC6-2SC6",
+    "USBLC6-2SC6",
+    SOT23_6,
+    "C7519",
+    {"1": "USB_DM", "6": "USB_DM", "3": "USB_DP", "4": "USB_DP", "5": "USBC_VBUS", "2": "GND"},
+    "usbc",
+    at=(48.26, 15.24),
+)
+R("R14", "5.1k", "CC1", "GND", "usbc")
+R("R15", "5.1k", "CC2", "GND", "usbc")
+part(
+    "D2",
+    "Device:D_Schottky",
+    "SS14",
+    "Diode_SMD:D_SMA",
+    "C2480",
+    {"2": "USBC_VBUS", "1": "VIN_OR"},
+    "usbc",
+)
+
+# ---------------------------------------------------------------- power
+# VIN_OR -> 130 mA limiter -> supercap reservoir -> buck-boost -> 3.3 V
+part(
+    "U2",
+    "fanctl:TPS2553DRV",
+    "TPS2553DRV",
+    "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm",
+    "C138719",
+    {
+        "IN": "VIN_OR",
+        "EN": "VIN_OR",
+        "ILIM": "ILIM",
+        "FAULT": NC,
+        "OUT": "V_RES",
+        "GND": "GND",
+        "EP": "GND",
+    },
+    "power",
+    at=(12.7, 12.7),
+)
+C("C1", "10u", "VIN_OR", "GND", "power")
+C("C2", "100n", "VIN_OR", "GND", "power")
+R("R2", "210k", "ILIM", "GND", "power")  # 110/130/150 mA min/typ/max
+# Bridging JP1 with solder puts 620k across R2: 148/171/198 mA. Leave it open
+# unless the board brown-out cycles on the fan's supply.
+part(
+    "JP1",
+    "Jumper:SolderJumper_2_Open",
+    "more current",
+    "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm",
+    "",
+    {"1": "ILIM", "2": "ILIM_HI"},
+    "power",
+    note="solder bridge, normally open",
+)
+R("R25", "620k", "ILIM_HI", "GND", "power")
+# Two 2.7 V supercaps in series, hand-soldered, lying flat. 8 mm dia, 3.5 mm
+# pitch, up to 22 mm long, low ESR (well under 1 ohm each).
+SUPERCAP = "fanctl:Supercap_D8_P3.5_Flat"
+part(
+    "C20",
+    "Device:C_Polarized",
+    "1F 2.7V",
+    SUPERCAP,
+    "",
+    {"1": "V_RES", "2": "V_MID"},
+    "power",
+    note="hand-solder",
+)
+part(
+    "C21",
+    "Device:C_Polarized",
+    "1F 2.7V",
+    SUPERCAP,
+    "",
+    {"1": "V_MID", "2": "GND"},
+    "power",
+    note="hand-solder",
+)
+R("R3", "47k", "V_RES", "V_MID", "power")  # balancing
+R("R4", "47k", "V_MID", "GND", "power")
+# Enable with hysteresis: on at 3.87 V rising, off at 2.58 V falling.
+part(
+    "U4",
+    "fanctl:TLV3012B",
+    "TLV3012BIDBVR",
+    SOT23_6,
+    "C20345924",
+    {"OUT": "BB_EN", "V-": "GND", "IN+": "EN_SENSE", "IN-": "VREF", "REF": "VREF", "V+": "V_RES"},
+    "power",
+    at=(55.88, 12.7),
+)
+C("C7", "100n", "V_RES", "GND", "power")
+R("R5", "1M", "V_RES", "EN_SENSE", "power")
+R("R6", "620k", "EN_SENSE", "GND", "power")
+R("R7", "2M", "BB_EN", "EN_SENSE", "power")
+C("C8", "1n", "EN_SENSE", "GND", "power")
+R("R8", "1M", "BB_EN", "GND", "power")
+part(
+    "U3",
+    "fanctl:TPS63020DSJ",
+    "TPS63020DSJR",
+    "Package_DFN_QFN:DFN-14-1EP_3x4mm_P0.5mm_EP1.7x3.3mm",
+    "C15483",
+    {
+        "VIN": "V_RES",
+        "VINA": "VINA",
+        "EN": "BB_EN",
+        "PS/SYNC": "GND",
+        "L1": "SW1",
+        "L2": "SW2",
+        "VOUT": "+3V3",
+        "FB": "FB",
+        "PG": NC,
+        "GND": "GND",
+        "PGND": "GND",
+    },
+    "power",
+    at=(106.68, 15.24),
+)
+C("C5", "22u", "V_RES", "GND", "power")
+C("C6", "22u", "V_RES", "GND", "power")
+C("C9", "100n", "VINA", "GND", "power")  # must stay <= 220 nF
+part(
+    "L1",
+    "Device:L",
+    "1.5uH",
+    "Inductor_SMD:L_Cenker_CKCS4020",
+    "C5120871",
+    {"1": "SW1", "2": "SW2"},
+    "power",
+)
+C("C10", "22u", "+3V3", "GND", "power")
+C("C11", "22u", "+3V3", "GND", "power")
+C("C12", "22u", "+3V3", "GND", "power")
+R("R9", "1M", "+3V3", "FB", "power")
+R("R10", "180k", "FB", "GND", "power")  # 0.5 V * (1 + 1M/180k) = 3.28 V
+
+# ---------------------------------------------------------------- MCU
+MCU = {
+    "3V3": "+3V3",
+    "GND": "GND",
+    "EN": "EN",
+    "IO0": "BOOT",
+    "IO1": "SENSE_FAN_5V",
+    "IO2": "SENSE_RES",
+    "IO11": "MOSI",
+    "IO12": "SCK",
+    "IO13": "MISO",
+    "IO33": "EPD_DC",
+    "IO34": "EPD_CS",
+    "IO48": "SRAM_CS",
+    "IO35": "SD_CS",
+    "IO47": "WING_D11",
+    "IO21": "WING_D12",
+    "IO38": "SDA",
+    "IO39": "SCL",
+    "IO36": "BTN_MODE",
+    "IO37": "BTN_DOWN",
+    "IO40": "BTN_UP",
+    "IO41": "BTN_OFF",
+    "IO42": "LED",
+    "IO17": "IO17",
+    "IO18": "FAN_PWM",
+    "USB_D-": "USB_DM",
+    "USB_D+": "USB_DP",
+    "TXD0": "TXD0",
+    "RXD0": "RXD0",
+    # strapping pins and the PSRAM chip-select stay open
+    "IO3": NC,
+    "IO45": NC,
+    "IO46": NC,
+    "IO26": NC,
+    "IO4": NC,
+    "IO5": NC,
+    "IO6": NC,
+    "IO7": NC,
+    "IO8": NC,
+    "IO9": NC,
+    "IO10": NC,
+    "IO14": NC,
+    "IO15": NC,
+    "IO16": NC,
+}
+part(
+    "U1",
+    "RF_Module:ESP32-S3-MINI-1",
+    "ESP32-S3-MINI-1-N4R2",
+    "RF_Module:ESP32-S2-MINI-1",
+    "C3013941",
+    MCU,
+    "mcu",
+    at=(27.94, 53.34),
+)
+C("C13", "10u", "+3V3", "GND", "mcu")
+C("C14", "100n", "+3V3", "GND", "mcu")
+R("R11", "10k", "+3V3", "EN", "mcu")
+C("C15", "1u", "EN", "GND", "mcu")
+R("R19", "100k", "FAN_VBUS", "SENSE_FAN_5V", "mcu")
+R("R20", "100k", "SENSE_FAN_5V", "GND", "mcu")
+C("C16", "100n", "SENSE_FAN_5V", "GND", "mcu")
+R("R21", "100k", "V_RES", "SENSE_RES", "mcu")
+R("R22", "100k", "SENSE_RES", "GND", "mcu")
+C("C17", "100n", "SENSE_RES", "GND", "mcu")
+R("R23", "1k", "LED", "LED_A", "mcu")
+part(
+    "D3",
+    "Device:LED",
+    "red",
+    "LED_SMD:LED_0603_1608Metric",
+    "C2286",
+    {"2": "LED_A", "1": "GND"},
+    "mcu",
+)
+
+# ---------------------------------------------------------------- controls
+for ref, net, label in (
+    ("SW1", "BTN_MODE", "AUTO/MAN"),
+    ("SW2", "BTN_DOWN", "MINUS"),
+    ("SW3", "BTN_UP", "PLUS"),
+    ("SW4", "BTN_OFF", "OFF"),
+    ("SW5", "EN", "RESET"),
+    ("SW6", "BOOT", "BOOT"),
+):
+    part(ref, "Switch:SW_Push", label, TACT, "C318884", {"1": net, "2": "GND"}, "ui")
+
+# ------------------------------------------------- display wing and sensors
+# The e-ink FeatherWing carries female sockets, so these are male pin rows.
+part(
+    "J4",
+    "Connector_Generic:Conn_01x16",
+    "WING long row",
+    "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Vertical",
+    "",
+    {
+        "1": "EN",
+        "2": "+3V3",
+        "3": NC,
+        "4": "GND",
+        "5": NC,
+        "6": NC,
+        "7": NC,
+        "8": NC,
+        "9": NC,
+        "10": NC,
+        "11": "SCK",
+        "12": "MOSI",
+        "13": "MISO",
+        "14": NC,
+        "15": NC,
+        "16": NC,
+    },
+    "wing",
+    at=(5.08, 30.48),
+    note="hand-solder",
+)
+part(
+    "J5",
+    "Connector_Generic:Conn_01x12",
+    "WING short row",
+    "Connector_PinHeader_2.54mm:PinHeader_1x12_P2.54mm_Vertical",
+    "",
+    {
+        "1": NC,
+        "2": NC,
+        "3": NC,
+        "4": NC,
+        "5": "WING_D12",
+        "6": "WING_D11",
+        "7": "EPD_DC",
+        "8": "EPD_CS",
+        "9": "SRAM_CS",
+        "10": "SD_CS",
+        "11": NC,
+        "12": NC,
+    },
+    "wing",
+    at=(45.72, 30.48),
+    note="hand-solder",
+)
+C("C19", "100n", "+3V3", "GND", "wing")
+part(
+    "J3",
+    "Connector_Generic_MountingPin:Conn_01x04_MountingPin",
+    "SENSORS (STEMMA QT)",
+    "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal",
+    "C160404",
+    {"1": "GND", "2": "+3V3", "3": "SDA", "4": "SCL", "MP": "GND"},
+    "wing",
+    at=(81.28, 20.32),
+)
+part(
+    "U6",
+    "Sensor:BME280",
+    "BME280",
+    "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering",
+    "C92489",
+    {
+        "VDD": "+3V3",
+        "VDDIO": "+3V3",
+        "GND": "GND",
+        "CSB": "+3V3",
+        "SDI": "SDA",
+        "SCK": "SCL",
+        "SDO": "BME_ADDR",
+    },
+    "wing",
+    at=(106.68, 25.4),
+)
+R("R24", "10k", "+3V3", "BME_ADDR", "wing")  # SDO high = I2C address 0x77
+C("C18", "100n", "+3V3", "GND", "wing")
+R("R12", "4.7k", "+3V3", "SDA", "wing")
+R("R13", "4.7k", "+3V3", "SCL", "wing")
+
+# ---------------------------------------------------------------- test pads
+for i, net in enumerate(
+    ("GND", "+3V3", "V_RES", "FAN_VBUS", "FAN_DP", "FAN_DM", "TXD0", "RXD0", "IO17", "BB_EN"), 1
+):
+    part(f"TP{i}", "Connector:TestPoint", net, TP, "", {"1": net}, "test")
+for i in range(1, 7):
+    part(f"H{i}", "Mechanical:MountingHole", "M2.5", HOLE, "", {}, "mech")
+
+# Nets that need an explicit "this is a supply" marker for the rule check.
+POWER_FLAGS = ("GND", "+3V3", "FAN_VBUS", "USBC_VBUS", "V_RES")
+
+REV = "A"
+# Bare copper or holes: nothing to buy or place.
+NOT_IN_BOM = ("TP", "H", "JP", "#")
+
+# Schematic sheet: group origin (mm), title, two-pin parts per row, and where
+# the row of two-pin parts starts relative to the origin.
+GROUPS = {
+    "fan": ((20, 25), "FAN PORT  -  5 V in, PWM out. NOT USB.", 5, (5.08, 50.8)),
+    "usbc": ((27.94, 120), "SERVICE USB-C  -  flashing and recovery", 3, (48.26, 40.64)),
+    "power": (
+        (150, 25),
+        "POWER  -  current limit, supercap reservoir, 3.3 V buck-boost",
+        12,
+        (5.08, 50.8),
+    ),
+    "mcu": ((150, 125), "ESP32-S3-MINI-1-N4R2", 2, (73.66, 12.7)),
+    "wing": ((270, 125), "DISPLAY WING HEADERS, SENSOR PORT, BAROMETER", 5, (5.08, 68.58)),
+    "ui": ((20, 232), "BUTTONS", 6, (5.08, 7.62)),
+    "test": ((280, 225), "TEST PADS", 10, (5.08, 5.08)),
+    "mech": ((20, 280), "MOUNTING HOLES", 6, (5.08, 5.08)),
+}
+FLOW_PITCH = {"test": 12.7, "mech": 12.7}
+FLAGS_AT = (149.86, 261.62)
