@@ -1,0 +1,201 @@
+"""Where every part sits on the board.
+
+Coordinates are millimetres in the display wing's own frame (Adafruit's board
+file for product 4814): x to the right, y down, origin at the wing outline's
+top-left corner as seen from above with the wing rotated so its long header
+row is at the top. The four wing mounting holes and both header rows are taken
+from that file, so the wing drops straight on.
+
+Rotation is KiCad's: degrees counter-clockwise seen from the top.
+"""
+
+# Board edges in wing coordinates.
+LEFT, TOP, RIGHT, BOTTOM = -2.0, -1.5, 67.0, 60.0
+CORNER = 2.0
+EDGE_MARGIN = 0.6  # no tracks or vias this close to the board edge
+# No tracks or vias under a standoff or screw head: an eight-sided fence this
+# far out from each hole centre (a 5 mm hex standoff reaches 2.9 mm).
+HOLE_MARGIN = 2.9
+# Through-hole parts the factory solders: full copper to ground, no thermal spokes.
+SOLID_GROUND_PADS = ("J2",)
+# Sheet offset: wing (0, 0) sits here on the KiCad page.
+OX, OY = 100.0, 60.0
+
+# Wing geometry from the Adafruit board file.
+WING = (0.0, -0.381, 60.96, 40.132)  # outline incl. mounting ears
+WING_GLASS = (4.1, 8.36, 51.86, 31.28)  # active display area
+WING_PANEL = (1.0, 5.22, 60.2, 34.42)  # the glass itself, 1.05 thick
+LONG_ROW = (6.35, 9.652)  # pin 1 (RESET), 16 pins to the right
+SHORT_ROW = (16.51, 29.972)  # pin 1 (VBAT), 12 pins to the right
+
+# Footprints KiCad ships without a 3D shape (and our own): the file in 3d/ to
+# show for each. tools/gen_3d.py draws them.
+MODELS = {
+    "ESP32-S2-MINI-1": "esp32_s3_mini_1.step",
+    "SW_Push_1P1T_XKB_TS-1187A": "tact_switch_5mm.step",
+    "USB_C_Receptacle_HRO_TYPE-C-31-M-12": "usb_c_socket.step",
+    "Supercap_D8_P3.5_Flat": "supercap_8x20_flat.step",
+}
+WING_MODEL = "display_wing.step"
+
+# No copper near the module's antenna, which hangs past the wing's right edge.
+ANTENNA_KEEPOUT = (61.9, TOP, RIGHT, 41.5)
+
+PLACE = {
+    # mounting: H1-H4 match the wing's holes, H5/H6 support the button strip
+    "H1": (2.54, 2.159, 0),
+    "H2": (58.42, 2.159, 0),
+    "H3": (2.54, 37.592, 0),
+    "H4": (58.42, 37.592, 0),
+    "H5": (18.5, 55.5, 0),
+    "H6": (64.3, 55.5, 0),
+    # wing headers
+    "J4": (LONG_ROW[0], LONG_ROW[1], 90),
+    "J5": (SHORT_ROW[0], SHORT_ROW[1], 90),
+    "C19": (9.5, 13.0, 0),
+    # module, antenna to the right
+    "U1": (56.75, 19.8, 270),
+    "C14": (58.2, 10.6, 0),
+    "C13": (58.5, 8.3, 0),
+    "R20": (47.5, 9.6, 90),
+    "C16": (49.3, 9.6, 90),
+    "R22": (51.1, 9.6, 90),
+    "C17": (52.9, 9.6, 90),
+    "R19": (48.4, 5.8, 0),
+    "R21": (52.0, 5.8, 0),
+    "R11": (59.0, 29.6, 0),
+    "C15": (59.0, 31.4, 0),
+    "TP7": (54.0, 30.3, 0),
+    "TP8": (51.0, 30.3, 0),
+    "TP9": (48.0, 30.3, 0),
+    # reservoir
+    # reservoir: one supercap flat along the top edge, one between the rows
+    "C20": (7.6, 3.4, 0),
+    "C21": (3.5, 19.8, 0),
+    "R3": (3.0, 12.9, 0),
+    "R4": (3.0, 14.7, 0),
+    # 3.3 V converter, between the header rows
+    "U3": (37.5, 17.5, 0),
+    "L1": (37.5, 23.0, 180),
+    "C5": (42.2, 17.6, 0),
+    "C6": (42.2, 15.4, 0),
+    "C10": (33.4, 17.6, 180),
+    "C11": (33.4, 19.8, 180),
+    "C12": (33.4, 15.4, 180),
+    "C9": (34.0, 13.2, 180),
+    "R9": (30.6, 13.2, 0),
+    "R10": (30.6, 21.8, 0),
+    # fan port and its driver
+    "J1": (3.3, 48.0, 0),
+    "U8": (9.4, 42.9, 0),
+    "U5": (4.0, 43.0, 0),
+    "D1": (11.0, 38.2, 0),
+    "R1": (7.5, 32.9, 0),
+    "C3": (10.6, 32.9, 0),
+    "C4": (13.7, 32.9, 0),
+    "R16": (7.5, 34.7, 0),
+    "R17": (10.6, 34.7, 0),
+    "R18": (13.7, 34.7, 0),
+    "TP4": (0.5, 29.5, 0),
+    "TP5": (0.5, 32.2, 0),
+    "TP6": (3.6, 32.2, 0),
+    # current limiter
+    "U2": (21.5, 36.5, 180),
+    "C1": (18.2, 37.3, 90),
+    "C2": (18.2, 33.9, 0),
+    "R2": (25.0, 36.5, 90),
+    "JP1": (27.8, 34.0, 0),
+    "R25": (27.8, 37.0, 0),
+    # enable comparator
+    "U4": (38.0, 36.6, 0),
+    "R5": (33.0, 33.0, 0),
+    "R6": (36.1, 33.0, 0),
+    "R7": (39.2, 33.0, 0),
+    "C8": (42.3, 33.0, 0),
+    "C7": (33.0, 35.6, 0),
+    "R8": (33.0, 37.4, 0),
+    "TP1": (20.0, 40.6, 0),
+    "TP2": (23.5, 40.6, 0),
+    "TP3": (27.0, 40.6, 0),
+    "TP10": (30.5, 40.6, 0),
+    # buttons: AUTO/MAN, minus, plus, OFF, then RESET and BOOT below
+    "SW1": (18.5, 45.6, 0),
+    "SW2": (27.0, 45.6, 0),
+    "SW3": (35.5, 45.6, 0),
+    "SW4": (44.0, 45.6, 0),
+    "SW5": (26.5, 54.5, 0),
+    "SW6": (35.0, 54.5, 0),
+    "D3": (41.0, 50.3, 0),
+    "R23": (44.5, 50.3, 0),
+    # sensor port, barometer, service USB-C
+    "J3": (44.5, 56.9, 0),
+    "J2": (55.8, 57.25, 0),
+    "U7": (55.6, 47.3, 0),
+    "R14": (50.8, 50.3, 90),
+    "R15": (59.2, 46.0, 90),
+    "D2": (63.2, 50.2, 0),
+    "U6": (63.6, 46.2, 0),
+    "C18": (63.6, 43.6, 0),
+    "R24": (65.9, 46.2, 270),
+    "R12": (52.0, 44.2, 0),
+    "R13": (52.0, 46.0, 0),
+}
+
+# Silkscreen text at fixed spots: (text, x, y, size mm, rotation).
+LABELS = (
+    ("J1 FAN ONLY", 19.4, 50.6, 0.8, 0),
+    ("NOT USB", 19.4, 52.0, 0.8, 0),
+    ("AUTO/MAN", 18.5, 42.1, 0.8, 0),
+    ("SPEED -", 27.0, 42.1, 0.8, 0),
+    ("SPEED +", 35.5, 42.1, 0.8, 0),
+    ("OFF", 44.0, 42.1, 0.8, 0),
+    ("SW5 RESET", 26.5, 58.3, 0.8, 0),
+    ("SW6 BOOT", 35.0, 58.3, 0.8, 0),
+    ("J3 SENSORS", 44.5, 52.9, 0.8, 0),
+    ("J2 USB-C", 55.8, 51.2, 0.8, 0),
+    ("JP1 +mA", 28.0, 39.0, 0.8, 0),
+    ("GARAGE FAN CONTROLLER", 16.5, 25.3, 0.9, 0),
+    ("rev A", 16.5, 26.9, 0.8, 0),
+    ("C20 2.7V SUPERCAP +", 21.0, 3.4, 0.8, 0),
+    ("C21 2.7V SUPERCAP +", 17.0, 19.8, 0.8, 0),
+    # test pads
+    ("G", 21.7, 40.6, 0.8, 0),
+    ("3V", 25.3, 40.6, 0.8, 0),
+    ("VR", 28.8, 40.6, 0.8, 0),
+    ("EN", 32.3, 40.6, 0.8, 0),
+    ("FAN 5V", 3.7, 29.5, 0.8, 0),
+    ("PWM", 0.5, 33.65, 0.8, 0),
+    ("D-", 3.6, 33.65, 0.8, 0),
+)
+
+# What a part does, printed beside it in the nearest free spot: ref -> (text,
+# the side to prefer). tools/silk.py finds the spot.
+NAMES = {
+    "TP7": ("TX", "below"),
+    "TP8": ("RX", "below"),
+    "TP9": ("IO17", "below"),
+    "D3": ("LED", "left"),
+    "J4": ("DISPLAY", "left"),
+}
+# Schematic names at fixed spots: ref -> (x, y, rotation). The four top
+# buttons carry theirs underneath, in one row.
+REF_AT = {
+    "SW1": (18.5, 49.1, 0),
+    "SW2": (27.0, 49.1, 0),
+    "SW3": (35.5, 49.1, 0),
+    "SW4": (44.0, 49.1, 0),
+    "D3": (41.0, 51.75, 0),
+    "R16": (7.5, 35.87, 0),
+    "R17": (10.6, 35.87, 0),
+    "R18": (13.7, 35.87, 0),
+    "U1": (45.2, 20.0, 0),
+}
+# Every other part gets its schematic name (R5, C12, U3 ...) in the nearest
+# free spot, except these: holes have nothing to say, test pads carry their
+# signal instead, and the rest are already named in LABELS. (The supercaps
+# are named twice: in LABELS under the body, and beside it where it shows.)
+NO_REFERENCE = ("H", "TP", "JP", "J1", "J2", "J3", "SW5", "SW6")
+NAME_SIZE = 0.8
+# Parts whose courtyard is far larger than the part (the module's includes its
+# antenna clearance): use the drawn body when finding room for text.
+BODY_FROM_FAB = ("U1",)
