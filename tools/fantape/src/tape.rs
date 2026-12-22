@@ -41,6 +41,11 @@ impl Window {
         matches!(self.implied, Some(i) if i != self.commanded)
     }
 
+    /// True when the meter never answered in this window.
+    pub fn unread(&self) -> bool {
+        self.w_mean.is_nan()
+    }
+
     /// True when the meter is updating slower than the device polls it, so a
     /// fast cycle could average out into a steady mid-band reading.
     pub fn oversampled(&self) -> bool {
@@ -131,13 +136,16 @@ fn num<T: std::str::FromStr>(text: &str, key: &str) -> Option<T> {
 }
 
 fn flag(text: &str, key: &str) -> bool {
-    field(text, key) == Some("on")
+    // The writer shouts the ones that matter: "latch=on" but "gas=ON".
+    field(text, key).is_some_and(|v| v.eq_ignore_ascii_case("on"))
 }
 
-/// Parse `sp10/~12` into (commanded, implied). `~-1` and `~?` mean no reading.
+/// Parse `sp10/~12` into (commanded, implied). A window without one meter
+/// reading is written as a bare `sp10`.
 fn speeds(text: &str) -> Option<(i32, Option<i32>)> {
     let token = text.split_whitespace().find(|t| t.starts_with("sp"))?;
-    let (cmd, imp) = token.trim_start_matches("sp").split_once("/~")?;
+    let speeds = token.trim_start_matches("sp");
+    let (cmd, imp) = speeds.split_once("/~").unwrap_or((speeds, ""));
     let implied = imp.parse::<i32>().ok().filter(|v| *v >= 0);
     Some((cmd.parse().ok()?, implied))
 }
@@ -273,9 +281,18 @@ mod tests {
 
     #[test]
     fn a_window_with_no_reading_implies_nothing_rather_than_speed_minus_one() {
-        let w = window("1 2 plug window sp10/~-1 pad=84% no meter reads");
+        // plug_window.h's exact wording; dropping it left the window from
+        // before the outage standing as the newest.
+        let w = window("1 2 plug window sp10 pad=84% no meter reads in 20 polls");
+        assert_eq!(w.commanded, 10);
         assert_eq!(w.implied, None);
         assert!(!w.disagrees(), "absent must not read as disagreement");
+    }
+
+    #[test]
+    fn a_running_gas_boost_is_read_in_the_capitals_the_fan_writes() {
+        let line = "1 2 auto in=81.0 out=71.6 d=+9.4 latch=on dwell=12/30 tgt=10 gas=ON lim=-";
+        assert!(matches!(parse_line(line), Some(Record::Auto(a)) if a.gas && a.latched));
     }
 
     #[test]

@@ -55,6 +55,15 @@ fn f(level: Level, headline: impl Into<String>, detail: impl Into<String>) -> Fi
 fn from_window(w: &Window) -> Vec<Finding> {
     let mut out = Vec::new();
 
+    if w.unread() {
+        out.push(f(
+            Level::Warn,
+            "the watt meter did not answer in the last window",
+            "Nothing here can say whether the fan is obeying. Check that Home Assistant is up \
+             and the plug is online in it.",
+        ));
+    }
+
     if w.disagrees() {
         let implied = w.implied.unwrap_or(-1);
         out.push(f(
@@ -299,6 +308,15 @@ mod tests {
         assert!(r.findings[0].headline.contains("commanded 10"));
         // And it must say which side to go and look at.
         assert!(r.findings[0].detail.contains("look at the fan"));
+    }
+
+    #[test]
+    fn a_meter_outage_is_reported_instead_of_the_window_before_it() {
+        let body = "1 2 plug window sp0/~0 pad=0% w=1.3/1.4/1.7 on=0 off=0 new=20 miss=0 cyc=0\n\
+                    2 3 plug window sp10 pad=84% no meter reads in 20 polls\n";
+        let r = build(&records(body), None);
+        assert!(r.findings[0].headline.contains("did not answer"));
+        assert!(r.lines[0].contains("commanded speed 10, meter implies --"));
     }
 
     #[test]
