@@ -15,6 +15,15 @@ static void idle_fan_credits_nothing() {
   TEST_ASSERT_FALSE(c.reset_today);
 }
 
+// A fan at rest through midnight -- every winter night -- still starts a new day.
+static void idle_at_midnight_still_resets_today() {
+  const auto c = credit(1, /*running=*/false, true, 20260812, 20260811, 0);
+  TEST_ASSERT_TRUE(c.reset_today);
+  TEST_ASSERT_EQUAL_UINT32(0, c.total_s);
+  TEST_ASSERT_EQUAL_UINT32(0, c.today_s);
+  TEST_ASSERT_FALSE(credit(1, false, /*clock_valid=*/false, 0, 20260811, 0).reset_today);
+}
+
 static void ordinary_tick_credits_both() {
   const auto c = credit(30, true, true, 20260811, 20260811, 43200);
   TEST_ASSERT_EQUAL_UINT32(30, c.total_s);
@@ -73,6 +82,7 @@ static void long_same_day_stall_credits_in_full() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(idle_fan_credits_nothing);
+  RUN_TEST(idle_at_midnight_still_resets_today);
   RUN_TEST(ordinary_tick_credits_both);
   RUN_TEST(midnight_span_keeps_the_new_days_share);
   RUN_TEST(span_longer_than_the_new_day_is_capped);

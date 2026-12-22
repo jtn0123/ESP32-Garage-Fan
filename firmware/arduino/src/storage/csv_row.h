@@ -81,7 +81,7 @@ inline CsvRow parse_csv_row(const char* line) {
   r.epoch = strtol(line, nullptr, 10);
   r.temp_c = tv;
   r.rh = hv;
-  r.hpa = pv;
+  r.hpa = pv > kAbsentBelow ? pv : NAN;
   r.out_f = (got >= 4 && ov > kAbsentBelow) ? ov : NAN;
   r.spd = got >= 5 ? static_cast<int8_t>(sp) : 0;
   r.batt_v = (got >= 6 && bv > 0.0f) ? bv : NAN;

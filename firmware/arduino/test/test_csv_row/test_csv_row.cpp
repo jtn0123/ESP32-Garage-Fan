@@ -113,6 +113,14 @@ static void the_outdoor_sentinel_becomes_absent() {
   TEST_ASSERT_FLOAT_WITHIN(0.01, -40.0, cold.out_f);
 }
 
+// One missed barometer read used to be charted as -999 mb, which flattened
+// every real reading on the chart into a line at the top.
+static void the_pressure_sentinel_becomes_absent() {
+  const auto r = parse_csv_row("1786466922,26.1,37.8,-999.0,76.4,0,4.20,1");
+  TEST_ASSERT_TRUE(r.valid);
+  TEST_ASSERT_TRUE(isnan(r.hpa));
+}
+
 static void the_battery_sentinel_becomes_absent() {
   const auto r = parse_csv_row("1786466922,26.1,37.8,1001.4,76.4,0,-999.00,-1");
   TEST_ASSERT_TRUE(isnan(r.batt_v));
@@ -176,6 +184,7 @@ int main() {
   RUN_TEST(a_fifteen_field_bme_row_keeps_its_thermometer);
   RUN_TEST(a_thirteen_field_row_has_no_flips);
   RUN_TEST(the_outdoor_sentinel_becomes_absent);
+  RUN_TEST(the_pressure_sentinel_becomes_absent);
   RUN_TEST(the_battery_sentinel_becomes_absent);
   RUN_TEST(a_header_line_is_not_a_sample);
   RUN_TEST(torn_and_empty_lines_are_rejected);
