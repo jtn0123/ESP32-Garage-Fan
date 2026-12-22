@@ -92,8 +92,8 @@ inline constexpr uint16_t kHighUs[13] = {0,    3477, 4072, 4868, 5066, 5661, 615
 
 // ------------------------------------------------------- plug watt meter
 // Home Assistant entity ids for the Tapo P110M on the fan's supply (see
-// net/plug.h). Overridable for a different plug; HA_URL/HA_TOKEN come from
-// .env via generated_config.h.
+// net/plug.h). Overridable for a different plug; HA_URL/HA_TOKEN in .env
+// only seed a board that has no stored login yet (net/creds.h).
 #ifndef FAN_PLUG_POWER_ENTITY
 #define FAN_PLUG_POWER_ENTITY "sensor.garage_garage_fan_tapo_p110m_plug_power"
 #endif

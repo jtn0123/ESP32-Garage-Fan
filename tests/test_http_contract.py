@@ -141,6 +141,7 @@ def test_health_ready_and_read_only(mock: subprocess.Popen[bytes]) -> None:
         "inside_fresh": True,
         "outside_fresh": True,
         "power_ok": True,
+        "power_monitored": True,
         "actuator_ok": True,
     }
     assert req("/health", "POST")[0] == 404
@@ -180,7 +181,9 @@ def test_health_does_not_answer_when_controller_is_down(mock: subprocess.Popen[b
         scen(down=False)
 
 
-@pytest.mark.parametrize("profile,code", [("bad", 503), ("cycling", 503), ("none", 200)])
+@pytest.mark.parametrize(
+    "profile,code", [("bad", 503), ("cycling", 503), ("silent", 503), ("none", 200)]
+)
 def test_health_checks_an_optional_power_meter(
     mock: subprocess.Popen[bytes], profile: str, code: int
 ) -> None:
@@ -188,7 +191,10 @@ def test_health_checks_an_optional_power_meter(
         scen(plug=profile)
         status, body = req("/health")
         assert status == code
-        assert json.loads(body)["power_ok"] is (code == 200)
+        health = json.loads(body)
+        assert health["power_ok"] is (code == 200)
+        # Without a meter "ok" means nobody is looking, and this is what says so.
+        assert health["power_monitored"] is (profile != "none")
     finally:
         scen(plug="ok")
 

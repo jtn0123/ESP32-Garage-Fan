@@ -1,12 +1,12 @@
-// The connection form in the settings drawer: WiFi, MQTT and the weather
-// coordinates, stored on the board (creds.h, NVS) and changed through
-// POST /api/provision. This is what lets a published release image -- built
-// without anyone's passwords -- run on a provisioned board, which is what lets
+// The connection form in the settings drawer: WiFi, MQTT, the weather
+// coordinates and the watt meter's Home Assistant login, stored on the board
+// (creds.h, NVS) and changed through POST /api/provision. This is what lets a
+// published release image -- built without anyone's passwords -- run on a provisioned board, which is what lets
 // "update the fan" stop meaning "find a laptop".
 //
 // The diff is the design: only fields the operator actually changed travel,
-// and the password boxes are write-only -- blank means "leave it", since the
-// device never sends a password down for the form to pre-fill.
+// and the secret boxes are write-only -- blank means "leave it", since the
+// device never sends a secret down for the form to pre-fill.
 
 import * as api from './api.js';
 import { tokenFromFieldOrPrompt } from './ota.js';
@@ -21,7 +21,13 @@ export interface ProvisionForm {
   mqtt_pass: string;
   lat: string;
   lon: string;
+  ha_url: string;
+  ha_token: string;
 }
+
+/** Typed exactly as entered, never pre-filled, sent only when filled in. */
+const SECRETS = ['pass', 'mqtt_pass', 'ha_token'] as const;
+const isSecret = (k: keyof ProvisionForm): boolean => (SECRETS as readonly string[]).includes(k);
 
 /** "host:port" -> parts; a malformed broker string reads as empty. */
 export function splitBroker(broker: string): { host: string; port: string } {
@@ -42,22 +48,24 @@ export function formFromInfo(info: DeviceInfo | null): ProvisionForm {
     mqtt_pass: '',
     lat: info?.lat ?? '',
     lon: info?.lon ?? '',
+    ha_url: info?.ha_url ?? '',
+    ha_token: '',
   };
 }
 
 /**
- * The query string for /api/provision: changed fields only, passwords only
+ * The query string for /api/provision: changed fields only, secrets only
  * when typed. Empty when nothing would change, so the caller can refuse to
  * reboot the board for no reason.
  */
 export function provisionQuery(info: DeviceInfo | null, form: ProvisionForm): string {
   const base = formFromInfo(info);
   const out: string[] = [];
-  const add = (k: keyof ProvisionForm) => out.push(`${k}=${encodeURIComponent(k === 'pass' || k === 'mqtt_pass' ? form[k] : form[k].trim())}`);
-  for (const k of ['ssid', 'mqtt_host', 'mqtt_port', 'mqtt_user', 'lat', 'lon'] as const) {
+  const add = (k: keyof ProvisionForm) => out.push(`${k}=${encodeURIComponent(isSecret(k) ? form[k] : form[k].trim())}`);
+  for (const k of ['ssid', 'mqtt_host', 'mqtt_port', 'mqtt_user', 'lat', 'lon', 'ha_url'] as const) {
     if (form[k].trim() !== base[k].trim()) add(k);
   }
-  for (const k of ['pass', 'mqtt_pass'] as const) {
+  for (const k of SECRETS) {
     if (form[k].length) add(k);
   }
   return out.join('&');
@@ -77,6 +85,12 @@ export function validate(form: ProvisionForm): string | null {
     if (v.length && (!Number.isFinite(Number(v)) || v.length > 16))
       return `${k === 'lat' ? 'latitude' : 'longitude'} must be a decimal number`;
   }
+  // The rules of net/ha_url.h and creds.cpp, which refuse the same things.
+  const url = form.ha_url.trim();
+  if (url.length && (url.length > 79 || !/^http:\/\/[A-Za-z0-9.-]{1,63}(:\d{1,5})?\/?$/.test(url)))
+    return 'the Home Assistant address must look like http://192.168.1.10:8123 (not https)';
+  if (form.ha_token.length > 256 || !/^[!-~]*$/.test(form.ha_token))
+    return 'the Home Assistant token must be pasted without spaces or line breaks';
   return null;
 }
 
@@ -112,6 +126,8 @@ function read(): ProvisionForm {
     mqtt_pass: v('mqtt_pass'),
     lat: v('lat'),
     lon: v('lon'),
+    ha_url: v('ha_url'),
+    ha_token: v('ha_token'),
   };
 }
 
@@ -120,7 +136,7 @@ export function fillFrom(info: DeviceInfo | null): void {
   const f = formFromInfo(info);
   for (const k of Object.keys(f) as (keyof ProvisionForm)[]) {
     const i = inputs[k];
-    if (i && !i.dataset['touched'] && (k !== 'pass' && k !== 'mqtt_pass')) i.value = f[k];
+    if (i && !i.dataset['touched'] && !isSecret(k)) i.value = f[k];
   }
 }
 
@@ -173,6 +189,8 @@ export function provisionControl(info: () => DeviceInfo | null): HTMLElement {
     field('mqtt_pass', 'MQTT password (unchanged if blank)', 'password'),
     field('lat', 'latitude'),
     field('lon', 'longitude'),
+    field('ha_url', 'Home Assistant address (watt meter)'),
+    field('ha_token', 'Home Assistant token (unchanged if blank)', 'password'),
   );
   for (const i of Object.values(inputs)) i.oninput = () => (i.dataset['touched'] = '1');
   const go = document.createElement('button');

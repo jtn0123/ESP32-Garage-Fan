@@ -68,8 +68,9 @@ temperature readings must also be fresh. Otherwise it returns HTTP **503**
 with `status: "down"`; the `mqtt`, `confirmed`, `auto`, `inside_fresh`,
 `outside_fresh`, `power_ok` and `actuator_ok` flags identify the failing dependency. An enabled
 power meter must have a reading no more than 120 seconds old and report neither
-a power disagreement nor cycling. Manual mode does not require temperature
-data. The check reads cached state, performs no sensor or
+a power disagreement nor cycling. With no meter set up `power_ok` stays true and
+`power_monitored` is false: the fan is not being checked. Manual mode does not
+require temperature data. The check reads cached state, performs no sensor or
 network requests, and needs no password. Missing SD storage or an optional
 barometer does not make the controller unavailable.
 
@@ -158,6 +159,14 @@ WiFi/MQTT credentials come from a gitignored `.env` at the repo root (copy
 `.env.example`), which `scripts/gen_device_header.py` turns into
 `src/generated_config.h` during the build. A clone without `.env` builds with
 empty credentials — `make deploy` refuses to ship such an image.
+
+The board keeps its own copy in NVS, and that copy wins. The compiled values
+only fill in a board that has none yet, so a published release image, which
+carries no credentials, runs on a board that has been set up once. This covers
+the watt meter too: `HA_URL` and `HA_TOKEN` in `.env` seed it, and afterwards
+the Home Assistant address and token are changed under Settings › Network ›
+Connection. The address must be plain `http://`, so the token crosses your
+network unencrypted.
 
 Privileged requests use the `X-Fan-Token` header. Provisioning passwords and
 new tokens belong in POST form bodies. Never put credentials in a URL.

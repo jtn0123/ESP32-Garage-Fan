@@ -9,10 +9,11 @@
 // Why via HA and not the plug directly: the P110M's native protocol is
 // "TPAP", newer than anything python-kasa or any open client speaks; the plug
 // is Matter-commissioned into HA, and HA's REST API is the supported way to
-// read it. The token comes from the gitignored .env, like the WiFi
-// credentials; a clone without HA_URL/HA_TOKEN builds with this module
-// disabled. Transport is plain HTTP on the LAN for the same measured mbedtls
-// reason as net/weather.h.
+// read it. The address and token live in NVS beside the WiFi details
+// (net/creds.h). They used to be compiled in, so the published release image
+// -- built without anyone's .env -- installed with the meter silently gone.
+// Transport is plain HTTP on the LAN for the same measured mbedtls reason as
+// net/weather.h, so the token crosses the network readable.
 #include <stddef.h>
 #include <stdint.h>
 
@@ -20,7 +21,7 @@
 
 namespace plug {
 
-/** True when HA_URL and HA_TOKEN were baked in and the poller is active. */
+/** True when a Home Assistant address and token are stored: polling is on. */
 bool enabled();
 
 /** Rate-limited poll; call from the loop once WiFi is up. */

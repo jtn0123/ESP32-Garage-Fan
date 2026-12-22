@@ -3,6 +3,8 @@
 #include <cstring>
 #include <cstdio>
 #include <string>
+#include <utility>
+#include "config.h"
 #include "net/creds.h"
 #include "net/admin_token.h"
 #include "net/web_controls.h"
@@ -67,6 +69,53 @@ int main(int argc, char** argv) {
     assert(std::strcmp(creds::wifi_pass(), " wifi ") == 0);
     assert(std::strcmp(creds::mqtt_pass(), " mqtt ") == 0);
     assert(creds::mqtt_port() == 65535);
+  } else if (test == "meter-login") {
+    // Stored on its own: the network blob an older image reads is untouched.
+    const auto network = prefs.blobs["creds_v1"];
+    const std::string token185(185, 'k');
+    http.args["ha_url"] = "http://ha.example:8123";
+    http.args["ha_token"] = token185;
+    http.request("/api/provision");
+    assert(http.status == 200 && restarted);
+    assert(prefs.blobs["creds_v1"] == network);
+    creds::restore(&prefs);
+    assert(std::strcmp(creds::ha_url(), "http://ha.example:8123") == 0);
+    assert(creds::ha_token() == token185);
+    // Changing the address alone keeps the token; clearing it stops the meter.
+    http.args.clear();
+    http.args["ha_url"] = "";
+    http.request("/api/provision");
+    assert(http.status == 200 && creds::ha_url()[0] == '\0' && creds::ha_token() == token185);
+  } else if (test == "meter-refused") {
+    build_ha_url = "http://ha.example";
+    build_ha_token = "old";
+    creds::restore(&prefs);
+    const auto saved = prefs.blobs;
+    const std::pair<const char*, std::string> bad[] = {
+        {"ha_url", "https://ha.example"},   {"ha_url", "ha.example:8123"},
+        {"ha_url", "http://ha:99999"},      {"ha_url", "http://" + std::string(64, 'a')},
+        {"ha_token", "two words"},          {"ha_token", "line\r\nX: y"},
+        {"ha_token", std::string(257, 'k')}};
+    for (const auto& [arg, value] : bad) {
+      http.args.clear();
+      http.args["ssid"] = "new-net";  // a good field beside a bad one is refused too
+      http.args[arg] = value;
+      http.request("/api/provision");
+      assert(http.status == 400 && http.body.find(arg) != std::string::npos);
+      assert(prefs.blobs == saved && std::strcmp(creds::ha_token(), "old") == 0);
+    }
+    assert(!restarted);
+  } else if (test == "meter-storage") {
+    // The network write is the second of two; when it fails, neither sticks.
+    prefs.fail_key = "creds_v1";
+    http.args["ssid"] = "new-net";
+    http.args["ha_url"] = "http://ha.example";
+    http.args["ha_token"] = "new";
+    http.request("/api/provision");
+    assert(http.status == 503 && !restarted);
+    assert(creds::ha_url()[0] == '\0' && std::strcmp(creds::wifi_ssid(), "old-net") == 0);
+    creds::restore(&prefs);
+    assert(creds::ha_url()[0] == '\0' && std::strcmp(creds::wifi_ssid(), "old-net") == 0);
   } else if (test == "credential-migration") {
     Preferences legacy;
     legacy.strings["ssid"] = "legacy-net";

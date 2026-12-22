@@ -7,6 +7,7 @@
 class Preferences {
  public:
   bool fail_write = false;
+  std::string fail_key;  // refuse only this blob
   std::map<std::string, std::string> strings;
   std::map<std::string, double> numbers;
   std::map<std::string, std::vector<unsigned char>> blobs;
@@ -19,7 +20,7 @@ class Preferences {
     strings[key] = value;
     return value.length();
   }
-  size_t getBytesLength(const char* key) { return blobs[key].size(); }
+  size_t getBytesLength(const char* key) { return blobs.count(key) ? blobs[key].size() : 0; }
   size_t getBytes(const char* key, void* out, size_t cap) {
     auto& b = blobs[key];
     if (b.size() > cap)
@@ -28,7 +29,7 @@ class Preferences {
     return b.size();
   }
   size_t putBytes(const char* key, const void* input, size_t n) {
-    if (fail_write)
+    if (fail_write || fail_key == key)
       return 0;
     auto* p = static_cast<const unsigned char*>(input);
     blobs[key] = {p, p + n};

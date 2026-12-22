@@ -120,7 +120,7 @@ export const STATUS_BITS = [
   bit('VBAT', 'BATTERY VOLTAGE',
     'Live cell voltage of the backup pack — the same series plotted in the BATTERY row. Roughly 4.10 V is full and 3.3 V is empty. The pack keeps the controller logging when the USB supply drops out; the fan itself runs from its own 12 V brick.'),
   bit('PLUG', 'MEASURED DRAW',
-    'What the Tapo watt meter on the fan’s supply actually measures, polled out of Home Assistant by the controller. This is the fan link’s only feedback — the control wire has no tach — so a draw that disagrees with the commanded speed is the one signal that catches a fan not obeying.'),
+    'What the Tapo watt meter on the fan’s supply actually measures, polled out of Home Assistant by the controller. This is the fan link’s only feedback — the control wire has no tach — so a draw that disagrees with the commanded speed is the one signal that catches a fan not obeying. Set it up in Settings › Network › Connection.'),
   bit('GAS', 'GAS BOOST',
     'Bad air overrides a resting thermostat: while the SGP41’s VOC index is above the trigger, auto mode holds at least the boost speed — a car started in the garage spins the fan up even when the temperature says rest. Trigger, speed and the on/off switch live in Settings › Auto mode.'),
   bit('FW', 'RUNNING FIRMWARE',

@@ -203,7 +203,7 @@ class H(BaseHTTPRequestHandler):
         outside = bool(SCEN["outside_fresh"])
         mqtt = bool(SCEN["mqtt"])
         confirmed = bool(SCEN["confirmed"])
-        power_ok = SCEN["plug"] not in ("bad", "cycling")
+        power_ok = SCEN["plug"] not in ("bad", "cycling", "silent")
         ready = (
             mqtt
             and confirmed
@@ -221,6 +221,7 @@ class H(BaseHTTPRequestHandler):
                 "inside_fresh": inside,
                 "outside_fresh": outside,
                 "power_ok": power_ok,
+                "power_monitored": SCEN["plug"] != "none",
                 "actuator_ok": not SCEN["actuator_fault"],
             },
         )
@@ -230,7 +231,8 @@ class H(BaseHTTPRequestHandler):
         # fan::limit() is null in manual mode: no thermostat, nothing overridden.
         STATE["limit"] = SCEN["limit"] if SCEN["limit"] != "none" and STATE["auto"] else None
         mode = SCEN["plug"]
-        if mode == "none":
+        STATE["plug_on"] = mode != "none"
+        if mode in ("none", "silent"):
             STATE["plug"] = None
         elif mode == "bad":
             # The failure this exists to catch: commanded off, meter says full.
@@ -459,6 +461,8 @@ class H(BaseHTTPRequestHandler):
         "mqtt_pass",
         "lat",
         "lon",
+        "ha_url",
+        "ha_token",
     )
 
     def _provision(self, query: Query) -> None:
@@ -475,6 +479,8 @@ class H(BaseHTTPRequestHandler):
             "mqtt_pass": 64,
             "lat": 16,
             "lon": 16,
+            "ha_url": 79,
+            "ha_token": 256,
         }
         for k, v in given.items():
             if k == "mqtt_port":
@@ -482,12 +488,14 @@ class H(BaseHTTPRequestHandler):
                     return self._json(400, {"error": "bad mqtt_port"})
             elif len(v) > caps[k] or (k == "ssid" and not v):
                 return self._json(400, {"error": f"bad {k}"})
+            elif k == "ha_url" and v and not v.startswith("http://"):  # NOSONAR - see net/ha_url.h
+                return self._json(400, {"error": f"bad {k}"})
         # Mirror what the device would come back reporting after its reboot;
-        # passwords are stored nowhere and echoed nowhere, same as the firmware.
+        # secrets are stored nowhere and echoed nowhere, same as the firmware.
         host, _, port = DEVICE["broker"].rpartition(":")
         DEVICE["ssid"] = given.get("ssid", DEVICE["ssid"])
         DEVICE["broker"] = f"{given.get('mqtt_host', host)}:{given.get('mqtt_port', port)}"
-        for k in ("mqtt_user", "lat", "lon"):
+        for k in ("mqtt_user", "lat", "lon", "ha_url"):
             if k in given:
                 DEVICE[k] = given[k]
         return self._json(200, {"ok": True, "note": "rebooting with the new credentials"})
@@ -533,7 +541,7 @@ class H(BaseHTTPRequestHandler):
         watts: list[float | None] = []
         cls: list[int] = []
         for i in range(60):
-            if SCEN["plug"] == "none":
+            if SCEN["plug"] in ("none", "silent"):
                 watts.append(None)
                 cls.append(0)
             elif cycling:

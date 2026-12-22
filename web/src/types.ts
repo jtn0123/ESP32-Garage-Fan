@@ -69,10 +69,12 @@ export interface DeviceState {
   ip: string;
   /**
    * The Tapo watt meter on the fan's supply, polled out of Home Assistant by
-   * the firmware (net/plug) -- the fan link's only feedback. Null when the
-   * poller is disabled (no HA credentials baked) or has never read.
+   * the firmware (net/plug) -- the fan link's only feedback. Null when no
+   * meter is set up or it has never answered; plug_on says which.
    */
   plug: PlugState | null;
+  /** A Home Assistant address and token are stored, so the meter is polled. */
+  plug_on: boolean;
   /** Gas boost: in auto mode a high VOC index forces a minimum speed. */
   gas_on: boolean;
   /** The floor speed enforced while the VOC latch holds (1-12). */
@@ -144,6 +146,7 @@ export interface DeviceInfo {
   mqtt_user: string; // never the password -- the provisioning form pre-fills from these
   lat: string; // weather coordinates as stored ("" = weather poller off)
   lon: string;
+  ha_url: string; // Home Assistant, for the watt meter ("" = no meter). Never the token
   topic_set: string;
   period_us: number; // PWM frame, measured: 9934
   sample_s: number;
@@ -356,6 +359,7 @@ export interface Health {
   auto: boolean;
   inside_fresh: boolean;
   outside_fresh: boolean;
-  power_ok: boolean;
+  power_ok: boolean; // also true with no meter; see power_monitored
+  power_monitored: boolean; // false: nothing is checking the fan obeys
   actuator_ok: boolean;
 }

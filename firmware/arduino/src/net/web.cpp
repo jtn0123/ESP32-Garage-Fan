@@ -98,8 +98,9 @@ void state_json(char* out, size_t cap) {
   } else {
     snprintf(batt, sizeof(batt), "null");
   }
-  // The watt meter on the fan's supply, or null when the poller is disabled
-  // or has never read. verdict: 1 agree, -1 disagree, 0 cannot say.
+  // The watt meter on the fan's supply, or null when none is set up or it has
+  // never read; plug_on tells those two apart. verdict: 1 agree, -1 disagree,
+  // 0 cannot say.
   char plugs[224];
   if (plug::enabled() && plug::age_s() >= 0) {
     char vs[16] = "null";
@@ -132,8 +133,8 @@ void state_json(char* out, size_t cap) {
            "\"%s\"," WK_CONFIRMED "%s," WK_UNHEALTHY_BOOTS "%lu," WK_SENSOR "%s," WK_LAST_RESET
            "\"%s\"," WK_BOOTS "%lu," WK_PREV_DEATH "\"%s\"," WK_SD_Q "%s," WK_SD_TOTAL_MB
            "%lu," WK_SD_USED_MB "%lu," WK_SD_FREE_MB "%lu," WK_BATT "%s," WK_RSSI "%d," WK_DROPS
-           "%lu," WK_MQTT "%s," WK_UPTIME_S "%lu," WK_IP "\"%s\"," WK_PLUG "%s," WK_GAS_ON
-           "%s," WK_GAS_SPD "%d," WK_GAS_VOC "%d," WK_GAS_ACTIVE "%s," WK_WH_TODAY
+           "%lu," WK_MQTT "%s," WK_UPTIME_S "%lu," WK_IP "\"%s\"," WK_PLUG_ON "%s," WK_PLUG
+           "%s," WK_GAS_ON "%s," WK_GAS_SPD "%d," WK_GAS_VOC "%d," WK_GAS_ACTIVE "%s," WK_WH_TODAY
            "%.1f," WK_COST_KWH "%.3f," WK_ACTUATOR_FAULT "%s}",
            fan::speed(), fan::auto_on() ? "true" : "false", fan::auto_max(), fan::auto_min(),
            fan::engage_f(), fan::release_f(), fan::floor_on() ? "true" : "false", fan::floor_f(),
@@ -144,8 +145,8 @@ void state_json(char* out, size_t cap) {
            sdcard::quarantined() ? "true" : "false", (unsigned long)sdcard::total_mb(),
            (unsigned long)sdcard::used_mb(), (unsigned long)sdcard::free_mb(), batt, WiFi.RSSI(),
            (unsigned long)wifi_link::drops(), mqtt_link::connected() ? "true" : "false",
-           millis() / 1000UL, WiFi.localIP().toString().c_str(), plugs,
-           fan::gas_boost_on() ? "true" : "false", fan::gas_speed(), fan::gas_voc_on(),
+           millis() / 1000UL, WiFi.localIP().toString().c_str(), plug::enabled() ? "true" : "false",
+           plugs, fan::gas_boost_on() ? "true" : "false", fan::gas_speed(), fan::gas_voc_on(),
            fan::gas_active() ? "true" : "false", odometer::wh_today(), odometer::cost_per_kwh(),
            fan::output_fault() ? "true" : "false");
 }
@@ -187,22 +188,23 @@ static void handle_device() {
   WiFi.macAddress(mac);
   // Identity strings come from creds (NVS-backed) so the page shows what the
   // board is actually using, not what some build once compiled in. Secrets
-  // (passwords) are never emitted; the user name and coordinates are what the
-  // provisioning form needs to pre-fill.
-  char ssid[80], host[80], user[80], lat[24], lon[24];
+  // (passwords, the HA token) are never emitted; the user name, coordinates
+  // and HA address are what the provisioning form needs to pre-fill.
+  char ssid[80], host[80], user[80], lat[24], lon[24], ha[creds::kHaUrlCap + 2];
   json_str(ssid, sizeof(ssid), creds::wifi_ssid());
   json_str(host, sizeof(host), creds::mqtt_host());
   json_str(user, sizeof(user), creds::mqtt_user());
   json_str(lat, sizeof(lat), creds::weather_lat());
   json_str(lon, sizeof(lon), creds::weather_lon());
-  char out[640];
+  json_str(ha, sizeof(ha), creds::ha_url());
+  char out[768];
   snprintf(out, sizeof(out),
            "{" WK_ID "\"%s-%02x%02x%02x\"," WK_HOST "\"%s\"," WK_REPO "\"%s\"," WK_BROKER
            "\"%s:%u\"," WK_SSID "\"%s\"," WK_MQTT_USER "\"%s\"," WK_LAT "\"%s\"," WK_LON
-           "\"%s\"," WK_TOPIC_SET "\"%s\"," WK_PERIOD_US "%u," WK_SAMPLE_S "%lu," WK_HIGH_US
-           "[%s]}",
+           "\"%s\"," WK_HA_URL "\"%s\"," WK_TOPIC_SET "\"%s\"," WK_PERIOD_US "%u," WK_SAMPLE_S
+           "%lu," WK_HIGH_US "[%s]}",
            FAN_HOSTNAME, mac[3], mac[4], mac[5], FAN_HOSTNAME, FAN_GITHUB_REPO, host,
-           (unsigned)creds::mqtt_port(), ssid, user, lat, lon, kTopicSet, (unsigned)kPeriodUs,
+           (unsigned)creds::mqtt_port(), ssid, user, lat, lon, ha, kTopicSet, (unsigned)kPeriodUs,
            (unsigned long)(kSampleMs / 1000), high);
   g_http.send(200, "application/json", out);
 }

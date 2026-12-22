@@ -313,9 +313,18 @@ test('no meter means the estimate and no banner, not a crash', async ({ page }) 
   await scen(page, { plug: 'none' });
   await openConsole(page);
   await expect(page.locator('#plugwarn')).toBeHidden();
-  await expect(page.locator('#stats')).toContainText('no meter');
+  await expect(page.locator('#stats')).toContainText('no meter set up');
   // The estimate path still fills DRAW from /api/stats.
   await expect(page.locator('#mW')).toHaveText(/W$/);
+});
+
+test('a meter that was set up and never answers says so', async ({ page }) => {
+  await scen(page, { plug: 'silent' });
+  await openConsole(page);
+  await expect(page.locator('#stats')).toContainText('meter not answering');
+  await expect(page.locator('#plugwarn')).toBeHidden();
+  const health = await page.request.get('/health');
+  expect(await health.json()).toMatchObject({ power_ok: false, power_monitored: true });
 });
 
 /**

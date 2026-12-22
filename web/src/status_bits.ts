@@ -45,9 +45,9 @@ function battBit(batt: DeviceState['batt']): string {
   return `${bolt}${pct}${batt.v.toFixed(3)} V`;
 }
 
-/** "20.3 W · 120.9 V" / "20.3 W" / "45.1 W · CYCLING ×5" / "no meter" -- the PLUG bit. */
-export function plugBit(plug: DeviceState['plug']): string {
-  if (!plug) return 'no meter';
+/** "20.3 W · 120.9 V" / "20.3 W" / "45.1 W · CYCLING ×5" / "no meter set up" -- the PLUG bit. */
+export function plugBit(plug: DeviceState['plug'], configured: boolean): string {
+  if (!plug) return configured ? 'meter not answering' : 'no meter set up';
   if (plug.cycling) return `${plug.w.toFixed(1)} W · CYCLING ×${plug.flips}`;
   // A disagreeing meter reports the speed the draw IMPLIES instead of the
   // mains voltage: "45.1 W · looks like speed 12" is the sentence the
@@ -58,9 +58,12 @@ export function plugBit(plug: DeviceState['plug']): string {
   return `${plug.w.toFixed(1)} W${volts}`;
 }
 
-/** Red only for a MEASURED fault (disagreement or cycling); absent hardware is not one. */
-export function plugColour(plug: DeviceState['plug']): string {
-  if (!plug) return DIM;
+/**
+ * Red only for a MEASURED fault (disagreement or cycling). A meter that was set
+ * up and never answers is a warning; having none is neither.
+ */
+export function plugColour(plug: DeviceState['plug'], configured: boolean): string {
+  if (!plug) return configured ? OR : DIM;
   return plug.verdict === -1 || plug.cycling ? '#e0a9a9' : OK;
 }
 
@@ -86,8 +89,8 @@ function bitValues(): { value: string; colour: string }[] {
     { value: card, colour: cardColour },
     { value: battBit(s.batt), colour: s.batt ? PU : DIM },
     {
-      value: plugBit(s.plug),
-      colour: plugColour(s.plug),
+      value: plugBit(s.plug, s.plug_on),
+      colour: plugColour(s.plug, s.plug_on),
     },
     gasBit(s),
     { value: s.fw, colour: OUT },

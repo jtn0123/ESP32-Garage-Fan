@@ -12,6 +12,7 @@ const info: DeviceInfo = {
   mqtt_user: 'fan',
   lat: '',
   lon: '',
+  ha_url: 'http://10.0.0.6:8123',
   topic_set: 'garage/fan/set',
   period_us: 9934,
   sample_s: 300,
@@ -24,6 +25,8 @@ describe('provision form', () => {
     expect(f).toMatchObject({ ssid: 'home', mqtt_host: '10.0.0.5', mqtt_port: '1883', mqtt_user: 'fan' });
     expect(f.pass).toBe('');
     expect(f.mqtt_pass).toBe('');
+    expect(f.ha_url).toBe('http://10.0.0.6:8123');
+    expect(f.ha_token).toBe('');
   });
 
   it('splits a broker with a port and survives one without', () => {
@@ -54,6 +57,23 @@ describe('provision form', () => {
     const body = new URLSearchParams(provisionQuery(info, form));
     expect(body.get('pass')).toBe(' example wifi ');
     expect(body.get('mqtt_pass')).toBe(' example mqtt ');
+  });
+
+  it('sends the meter login only when typed, and can clear the address', () => {
+    const base = formFromInfo(info);
+    expect(provisionQuery(info, { ...base, ha_token: 'typed' })).toBe('ha_token=typed');
+    // Clearing the address is how the meter is switched off, so it must travel.
+    expect(provisionQuery(info, { ...base, ha_url: '' })).toBe('ha_url=');
+  });
+
+  it('refuses a meter login the firmware would refuse', () => {
+    const ok = formFromInfo(info);
+    for (const good of ['', 'http://ha.example', 'http://192.0.2.10:8123/'])
+      expect(validate({ ...ok, ha_url: good })).toBeNull();
+    for (const bad of ['https://ha.example', '192.0.2.10:8123', 'http://ha/lovelace', 'http://a b'])
+      expect(validate({ ...ok, ha_url: bad })).toMatch(/address/);
+    for (const bad of ['two words', 'line\nbreak', 'k'.repeat(257)])
+      expect(validate({ ...ok, ha_token: bad })).toMatch(/token/);
   });
 
   it('refuses the inputs the firmware would refuse, before the round trip', () => {

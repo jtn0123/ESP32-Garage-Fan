@@ -12,7 +12,8 @@
 #include <cstring>
 
 #include "config.h"
-#include "generated_config.h"
+#include "net/creds.h"
+#include "net/ha_url.h"
 #include "net/mqtt_link.h"
 #include "fan/control.h"
 #include "net/plug_cycle.h"
@@ -172,25 +173,13 @@ void on_cycle_event(CycleEvent ev, int speed) {
 
 /** GET one entity's "state" as a float; NAN on any failure. */
 float fetch_state(const char* entity) {
-  // HA_URL is baked as e.g. "http://10.27.27.27:8123"; split host and port.
-  const char* url = HA_URL;
-  if (strncmp(url, "http://", 7) == 0)
-    url += 7;
-  char host[64];
-  uint16_t port = 8123;
-  const char* colon = strchr(url, ':');
-  if (colon) {
-    const size_t hl = colon - url < 63 ? static_cast<size_t>(colon - url) : 63;
-    memcpy(host, url, hl);
-    host[hl] = '\0';
-    port = static_cast<uint16_t>(atoi(colon + 1));
-  } else {
-    snprintf(host, sizeof(host), "%s", url);
-  }
+  ha_url::Endpoint ha;
+  if (!ha_url::parse(creds::ha_url(), &ha))
+    return NAN;
 
   WiFiClient net;
   net.setTimeout(5000);
-  if (!net.connect(host, port))
+  if (!net.connect(ha.host, ha.port))
     return NAN;
   // The token rides as a %s ARGUMENT: pasted into the format string, a '%'
   // inside it would become a conversion specifier reading arguments that
@@ -198,7 +187,7 @@ float fetch_state(const char* entity) {
   net.printf(
       "GET /api/states/%s HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\n"
       "Connection: close\r\n\r\n",
-      entity, host, HA_TOKEN);
+      entity, ha.host, creds::ha_token());
   char buf[1024];
   size_t n = 0;
   const uint32_t t0 = millis();
@@ -310,7 +299,7 @@ void judge() {
 
 }  // namespace
 
-bool enabled() { return HA_URL[0] != '\0' && HA_TOKEN[0] != '\0'; }
+bool enabled() { return creds::ha_url()[0] != '\0' && creds::ha_token()[0] != '\0'; }
 
 void tick() {
   if (!enabled() || WiFi.status() != WL_CONNECTED)

@@ -108,7 +108,7 @@ export function buildGroups(d: SettingsDeps): Group[] {
         {
           kind: 'provision',
           label: 'Connection',
-          hint: 'WiFi, MQTT and the weather coordinates, stored on the board itself — so a published release image, built without anyone’s passwords, still comes up on your network. Passwords are write-only: blank means unchanged. Saving reboots the controller.',
+          hint: 'WiFi, MQTT, the weather coordinates and the Home Assistant login for the watt meter, stored on the board itself — so a published release image, built without anyone’s passwords, still comes up on your network. Passwords and the Home Assistant token are write-only: blank means unchanged. Clear the Home Assistant address to turn the meter off. Saving reboots the controller.',
           info: () => view.info,
         },
       ],

@@ -11,35 +11,45 @@ HOST = ROOT / "tests/firmware_host"
 SRC = ROOT / "firmware/arduino/src"
 
 
-@pytest.fixture(scope="module")
-def firmware_handlers(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def build(out: Path, main: str, includes: list[Path], modules: list[str]) -> Path:
     compiler = shutil.which("c++")
     assert compiler, "A C++ compiler is required for production-handler regressions"
-    binary = tmp_path_factory.mktemp("firmware-handlers") / "handlers"
-    subprocess.run(
-        [
-            compiler,
-            "-std=c++17",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            "-I",
-            str(HOST / "stubs"),
-            "-I",
-            str(SRC),
-            str(HOST / "handlers.cpp"),
-            str(SRC / "net/web_controls.cpp"),
-            str(SRC / "net/web_provision.cpp"),
-            str(SRC / "net/creds.cpp"),
-            str(SRC / "fan/control.cpp"),
-            "-o",
-            str(binary),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
+    command = [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror"]
+    for directory in includes:
+        command += ["-I", str(directory)]
+    command += [str(HOST / main), *(str(SRC / m) for m in modules), "-o", str(out)]
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return out
+
+
+@pytest.fixture(scope="module")
+def firmware_handlers(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build(
+        tmp_path_factory.mktemp("firmware-handlers") / "handlers",
+        "handlers.cpp",
+        [HOST / "stubs", SRC],
+        ["net/web_controls.cpp", "net/web_provision.cpp", "net/creds.cpp", "fan/control.cpp"],
     )
-    return binary
+
+
+@pytest.fixture(scope="module")
+def firmware_io(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The modules that talk to the outside: a broker, two sensors on a cable
+    and Home Assistant. SRC precedes the shared stubs so sensors/air.h and
+    friends are the real ones."""
+    return build(
+        tmp_path_factory.mktemp("firmware-io") / "io",
+        "io.cpp",
+        [HOST / "io_stubs", SRC, HOST / "stubs"],
+        [
+            "net/mqtt_link.cpp",
+            "net/plug.cpp",
+            "net/creds.cpp",
+            "fan/control.cpp",
+            "sensors/air.cpp",
+        ],
+    )
 
 
 @pytest.mark.parametrize(
@@ -50,6 +60,9 @@ def firmware_handlers(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "credential-storage",
         "credential-success",
         "credential-migration",
+        "meter-login",
+        "meter-refused",
+        "meter-storage",
         "numeric-speed",
         "numeric-config",
         "limit-config",
@@ -67,3 +80,22 @@ def firmware_handlers(tmp_path_factory: pytest.TempPathFactory) -> Path:
 )
 def test_production_handler(firmware_handlers: Path, case: str) -> None:
     subprocess.run([str(firmware_handlers), case], check=True, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "reconnect-keeps-speed",
+        "boot-keeps-speed",
+        "echo-keeps-auto",
+        "command-takes-over",
+        "thermometer-returns",
+        "thermometer-late",
+        "gas-sensor-returns",
+        "meter-survives-release",
+        "meter-unset",
+    ],
+)
+def test_production_io(firmware_io: Path, case: str) -> None:
+    done = subprocess.run([str(firmware_io), case], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
