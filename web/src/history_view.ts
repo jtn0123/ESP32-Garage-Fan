@@ -48,7 +48,8 @@ function paintLegends(s: Series): void {
 }
 
 /**
- * How far back sample i is, in minutes.
+ * How far back sample i is, in minutes, from now -- not from the newest row,
+ * which is itself hours old on a decimated 60 days or after an outage.
  *
  * Real timestamp difference, not index * interval: a series with holes in it
  * (reboots, outages) has no constant step, and neither does a decimated long
@@ -57,8 +58,7 @@ function paintLegends(s: Series): void {
  */
 export function minutesBack(s: Series, i: number): number {
   const t = s.ts(i);
-  const tNow = s.ts(s.n - 1);
-  if (t !== null && tNow !== null) return (tNow - t) / 60;
+  if (t !== null) return Math.max(0, Date.now() / 1000 - t) / 60;
   return ((s.n - 1 - i) * (view.history?.interval_s ?? 300)) / 60;
 }
 

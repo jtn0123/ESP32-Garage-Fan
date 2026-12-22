@@ -75,7 +75,7 @@ export interface DeviceState {
   /**
    * The Tapo watt meter on the fan's supply, polled out of Home Assistant by
    * the firmware (net/plug) -- the fan link's only feedback. Null when no
-   * meter is set up or it has never answered; plug_on says which.
+   * meter is set up, or it has not answered for two minutes; plug_on says which.
    */
   plug: PlugState | null;
   /** A Home Assistant address and token are stored, so the meter is polled. */
@@ -84,7 +84,7 @@ export interface DeviceState {
   gas_on: boolean;
   /** The floor speed enforced while the VOC latch holds (1-12). */
   gas_spd: number;
-  /** VOC index that latches the boost (release is 50 below, floor 100). */
+  /** VOC index that latches the boost (release is 100 below). */
   gas_voc: number;
   /** True while the latch is holding the floor right now. */
   gas_active: boolean;

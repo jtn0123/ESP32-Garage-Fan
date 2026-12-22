@@ -129,7 +129,9 @@ export function paintHero(): void {
   if (scrubbing) {
     garage = at(series.tf, i);
     outside = at(series.of, i);
-  } else if (garage === null && series && series.n) {
+  } else if (!view.live && series && series.n) {
+    // Only until the first sensor reply. After that "no reading" is the answer:
+    // rows stop with the sensor, so the last one may be hours old.
     garage = at(series.tf, series.n - 1);
   }
 
@@ -389,6 +391,9 @@ export function paint(next?: DeviceState): void {
   if (s.plug) {
     $('mW').textContent = `${s.plug.w.toFixed(1)} W`;
     $('mW').title = 'measured at the plug';
+  } else {
+    $('mW').title = 'estimated from the speed';
+    paintStats();  // or the meter's last reading would stay up as if live
   }
   // The one alert this page can raise that nothing else can: the meter says
   // the fan is not doing what it was told (it ran at full power for a day

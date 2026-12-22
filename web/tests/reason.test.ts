@@ -66,6 +66,34 @@ describe('liveReason: the low limit', () => {
   });
 });
 
+describe('liveReason: gas boost', () => {
+  const boosting = { gas_active: true, gas_spd: 6, speed: 6 };
+
+  it('says bad air is why the fan runs, not that the thermostat left it off', () => {
+    for (const [over, garage] of [[{ limit: 'start' as const }, 70], [{}, 31], [{}, 32]] as const) {
+      const text = liveReason(base({ ...boosting, ...over }), garage);
+      expect(text).toContain('gas boost is holding the fan at speed 6');
+      expect(text).not.toContain('off until');
+    }
+  });
+
+  it('leaves the credit with the thermostat when it runs faster on its own', () => {
+    expect(liveReason(base({ ...boosting, speed: 10 }), 80)).toContain('past the +2.5° engage point');
+  });
+});
+
+describe('liveReason: a missing reading', () => {
+  it('does not say auto is holding the speed when auto is off', () => {
+    const text = liveReason(base({ auto: false, speed: 4, outside_f: null }), 70);
+    expect(text).toContain('you set it by hand');
+  });
+
+  it('names the reading that is actually missing', () => {
+    expect(liveReason(base({}), null)).toContain('No garage reading');
+    expect(liveReason(base({ outside_f: null }), 70)).toContain('No outdoor reading');
+  });
+});
+
 describe('liveReason: the start gate', () => {
   it('says the garage is under the start point, gap or no gap', () => {
     const text = liveReason(base({ limit: 'start' }), 70);

@@ -267,6 +267,24 @@ test('the DRAW cell shows the measured watts, not the estimate', async ({ page }
   await expect(page.locator('#stats')).toContainText('20.3 W · 120.9 V');
 });
 
+test('a meter that stops answering takes its reading off the page', async ({ page }) => {
+  await openConsole(page);
+  await page.request.post('/api/set?speed=9');
+  await expect(page.locator('#mW')).toHaveText('20.3 W', { timeout: 15_000 });
+  await scen(page, { plug: 'silent' });
+  await page.reload();
+  await expect(page.locator('#stats')).toContainText('meter not answering');
+  await expect(page.locator('#mW')).not.toHaveText('20.3 W');
+  await expect(page.locator('#mW')).toHaveAttribute('title', 'estimated from the speed');
+});
+
+test('a dead garage sensor shows no temperature, not the last logged one', async ({ page }) => {
+  await page.route('**/api/sensors', (route) => route.fulfill({ json: { ok: false } }));
+  await page.goto('/'); // not openConsole: it waits for the very reading this removes
+  await expect.poll(() => inkedColumns(page, 'cv_t'), { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(page.locator('#tT')).toHaveText('–');
+});
+
 test('a plug disagreement raises the warning banner', async ({ page }) => {
   await scen(page, { plug: 'bad' });
   await openConsole(page);
