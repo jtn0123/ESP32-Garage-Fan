@@ -3,6 +3,7 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -62,6 +63,8 @@ def firmware_io(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="module")
 def firmware_card(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Everything that keeps files on the card, and hands them out."""
+    # generated_wire.h is build output: a fresh clone does not have it yet.
+    subprocess.run([sys.executable, str(ROOT / "scripts/gen_wire_keys.py")], check=True)
     return build(
         tmp_path_factory.mktemp("firmware-card") / "card",
         "card.cpp",
