@@ -328,6 +328,38 @@ test('a meter that was set up and never answers says so', async ({ page }) => {
 });
 
 /**
+ * A command the controller refuses. The page used to do nothing at all: the
+ * button was pressed, the speed did not change, and nobody was told.
+ */
+test('a refused speed says why, and the next one that works clears it', async ({ page }) => {
+  await openConsole(page);
+  const line = page.locator('#cmdmsg');
+  await expect(line).toHaveAttribute('role', 'status');
+  await expect(line).toBeEmpty();
+  await page.route('**/api/set?*', (r) =>
+    r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"PWM command failed"}' }));
+  await page.locator('#boff').click();
+  await expect(line).toHaveText('could not turn the fan off: PWM command failed');
+  await expect(line).toBeInViewport();
+  // And the page still shows the speed the fan is really at.
+  await expect(page.locator('#boff')).not.toHaveClass(/on/);
+  await page.unroute('**/api/set?*');
+  await page.locator('#boff').click();
+  await expect(page.locator('#boff')).toHaveClass(/on/);
+  await expect(line).toBeEmpty();
+});
+
+test('a setting that never reached the controller is reported in Settings too', async ({ page }) => {
+  await openConsole(page);
+  await page.route('**/api/config', (r) => r.abort());
+  await page.locator('#bauto').click();
+  await expect(page.locator('#cmdmsg')).toHaveText(/^could not switch auto (on|off): no answer from the controller$/);
+  await page.locator('#nav').click();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator('#cmdmsg')).toBeInViewport();
+});
+
+/**
  * The device stops answering, and the page has to stop looking live.
  *
  * The CSS for this existed for a round without ever being reachable: the

@@ -71,8 +71,8 @@ function paintSettings(): void {
     state: view.state,
     info: view.info,
     update: view.update,
-    setConfig: (q) => void command(() => api.setConfig(q)),
-    toggleAuto: () => void command(() => api.setConfig(`auto=${view.state?.auto ? 0 : 1}`)),
+    setConfig: (q) => void command('save that setting', () => api.setConfig(q)),
+    toggleAuto,
     restart: () => void maintenance('restart'),
     formatCard: () => void maintenance('format'),
     purgeCard: () => void maintenance('purge'),
@@ -86,19 +86,36 @@ function paintSettings(): void {
 
 /* ------------------------------------------------------------------ commands */
 
-async function command(run: () => Promise<DeviceState>): Promise<void> {
+/**
+ * `what` finishes "could not ...". The line it lands on is a live region above
+ * both screens, so a refusal is seen and heard from wherever it was asked.
+ */
+async function command(what: string, run: () => Promise<DeviceState>): Promise<void> {
   // A command is about now. Changing the speed while the hero shows 03:00
   // would land the answer under a history view that hides it.
   backToNow();
+  // Cleared first, so the same failure twice running is announced twice.
+  const line = $('cmdmsg');
+  line.textContent = '';
+  let state: DeviceState;
   try {
-    paint(await run());
-  } catch {
-    /* the 15 s poll re-syncs; a transient failure should not blank the page */
+    state = await run();
+  } catch (err) {
+    // Say so and leave the page as it was; the 15 s poll re-syncs it. This
+    // catch used to be empty: a refused speed looked like a dead button.
+    line.textContent = `could not ${what}: ${api.failureReason(err)}`;
+    return;
   }
+  paint(state);
+}
+
+function toggleAuto(): void {
+  const on = !view.state?.auto;
+  void command(`switch auto ${on ? 'on' : 'off'}`, () => api.setConfig(`auto=${on ? 1 : 0}`));
 }
 
 export function setSpeed(n: number): void {
-  void command(() => api.setSpeed(n));
+  void command(n === 0 ? 'turn the fan off' : 'set speed', () => api.setSpeed(n));
 }
 
 /* -------------------------------------------------------------- update check */
@@ -378,8 +395,7 @@ export async function boot(): Promise<void> {
     setScreen('settings');
     jumpToSection('UPDATE');
   };
-  $('bauto').onclick = () =>
-    void command(() => api.setConfig(`auto=${view.state?.auto ? 0 : 1}`));
+  $('bauto').onclick = toggleAuto;
   $('boff').onclick = () => setSpeed(0);
   const pwmCell = $('pwmcell');
   pwmCell.onmouseenter = () => setPreview(true);

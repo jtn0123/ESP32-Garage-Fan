@@ -215,10 +215,8 @@ export interface Boots {
 }
 
 /**
- * The 4xx body every endpoint sends for a malformed request. api.ts throws
- * on non-2xx before parsing, so the console never sees this shape -- it is
- * declared for the wire contract (the firmware emits it) and for anyone
- * driving the API by hand.
+ * The body every endpoint sends with a refusal, 4xx or 5xx. api.ts carries
+ * `error` on the ApiFailure it throws, so the page can say why.
  */
 export interface ApiError {
   error: string;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { provision, restart, setConfig, uploadFirmware } from '../src/api.js';
+import { failureReason, provision, restart, setConfig, setSpeed, uploadFirmware } from '../src/api.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -36,5 +36,29 @@ describe('credential transport', () => {
       expect(init?.headers).toEqual({ 'X-Fan-Token': 'test-only-token' });
     }
     expect(fetcher.mock.calls[1]![1]?.body).toBeInstanceOf(FormData);
+  });
+});
+
+describe('why a command failed', () => {
+  const refusal = async (response: Response): Promise<unknown> => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+    return setSpeed(5).catch((err: unknown) => err);
+  };
+
+  it('repeats the reason the controller gave', async () => {
+    const err = await refusal(new Response('{"error":"PWM command failed"}', { status: 503 }));
+    expect(failureReason(err)).toBe('PWM command failed');
+    // loadHistory reads the status out of the message; keep it there.
+    expect((err as Error).message).toMatch(/503/);
+  });
+
+  it('falls back to the status when the body says nothing usable', async () => {
+    for (const body of ['', '<html>', 'null', '{"error":7}'])
+      expect(failureReason(await refusal(new Response(body, { status: 500 })))).toBe('the controller answered 500');
+  });
+
+  it('says so when nothing answered', () => {
+    expect(failureReason(new TypeError('Failed to fetch'))).toBe('no answer from the controller');
+    expect(failureReason(new DOMException('timed out', 'TimeoutError'))).toBe('no answer from the controller');
   });
 });

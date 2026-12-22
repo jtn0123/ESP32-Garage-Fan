@@ -5,6 +5,7 @@
 // the render and showing up as NaN three functions later.
 
 import type {
+  ApiError,
   Boots,
   DeviceInfo,
   DeviceState,
@@ -14,11 +15,37 @@ import type {
   Stats,
 } from './types.js';
 
+/**
+ * The controller answered, and the answer was no. `reason` is the firmware's
+ * own words ("PWM command failed"), empty when the body carried none. The
+ * status stays in the message: loadHistory tells a 503 apart by it.
+ */
+export class ApiFailure extends Error {
+  readonly status: number;
+  readonly reason: string;
+
+  constructor(url: string, status: number, reason: string) {
+    super(`${url} -> ${status}`);
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+/** Why a request failed, in words for the page. */
+export function failureReason(err: unknown): string {
+  if (err instanceof ApiFailure) return err.reason || `the controller answered ${err.status}`;
+  // Everything else happened before an answer: a timeout, or no network.
+  return 'no answer from the controller';
+}
+
 async function json<T>(url: string, method: 'GET' | 'POST' = 'GET', init: RequestInit = {}): Promise<T> {
   // Timeout so a device that drops off the network mid-request fails the
   // call (and the poll retries) instead of holding a pending fetch forever.
   const res = await fetch(url, { ...init, method, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as Partial<ApiError> | null;
+    throw new ApiFailure(url, res.status, typeof body?.error === 'string' ? body.error : '');
+  }
   return (await res.json()) as T;
 }
 
