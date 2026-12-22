@@ -88,6 +88,25 @@ int main(int argc, char** argv) {
       run_mqtt(1);
       assert(fan::speed() == speed && fan::auto_on());
     }
+  } else if (test == "overlapping-echoes") {
+    // Two steps go out before the first one comes back.
+    creds::restore(&prefs);
+    start_fan(&prefs);
+    run_mqtt(20);
+    fan::set_auto(true);
+    fan::apply(5, "auto", false);
+    fan::apply(4, "auto", false);
+    run_mqtt(3);
+    assert(fan::speed() == 4 && fan::auto_on());
+    assert(broker.retained[kTopicSet] == "4" && broker.retained[kTopicState] == "4");
+  } else if (test == "climate-without-barometer") {
+    creds::restore(&prefs);
+    start_fan(&prefs);
+    run_mqtt(20);
+    mqtt_link::publish_climate(21.5f, 40, 1001.25f);
+    assert(broker.retained[kTopicClimate] == "{\"temp_c\":21.50,\"rh\":40.0,\"hpa\":1001.2}");
+    mqtt_link::publish_climate(21.5f, 40, NAN);
+    assert(broker.retained[kTopicClimate] == "{\"temp_c\":21.50,\"rh\":40.0,\"hpa\":null}");
   } else if (test == "command-takes-over") {
     creds::restore(&prefs);
     start_fan(&prefs);
@@ -169,6 +188,48 @@ int main(int argc, char** argv) {
     prefs.blobs["meter_v1"].resize(3);
     creds::restore(&prefs);
     assert(std::strcmp(creds::ha_url(), "http://other.example") == 0);
+  } else if (test == "meter-alert" || test == "meter-outage") {
+    build_ha_url = "http://ha.example:8124";
+    build_ha_token = "t";
+    creds::restore(&prefs);
+    start_fan(&prefs);
+    run_mqtt(20);
+    const std::string ok = "{\"kind\":\"ok\"}", unknown = "{\"kind\":\"unknown\"}";
+    const auto poll = [](int times) {
+      for (int i = 0; i < times; ++i) {
+        fake_ms += 15000;
+        mqtt_link::tick();
+        plug::tick();
+      }
+    };
+    ha_state = "1.4";  // what a stopped fan draws
+    fake_ms = 30000;
+    plug::tick();
+    assert(broker.retained[kTopicAlert] == unknown);
+    poll(10);
+    assert(plug::verdict() == 1 && broker.retained[kTopicAlert] == ok);
+    if (test == "meter-alert") {
+      fan::apply(6, "http", true);
+      poll(2);  // settling after a speed change is not news
+      assert(plug::verdict() == 0 && broker.retained[kTopicAlert] == ok);
+      poll(10);
+      assert(broker.retained[kTopicAlert].find("plug_disagree") != std::string::npos);
+      ha_state = "12.5";
+      poll(1);
+      assert(broker.retained[kTopicAlert] == ok);
+    } else {
+      ha_state = "unavailable";
+      poll(6);
+      assert(broker.retained[kTopicAlert] == unknown);
+      poll(6);  // old enough that it may not be shown as the draw now
+      assert(plug::age_s() == -1 && std::isnan(plug::watts()));
+      poll(2000);
+      assert(plug::age_s() == -1 && eventlog::count("cannot read the watt meter") == 1);
+      ha_state = "1.4";
+      poll(4);
+      assert(plug::watts() == 1.4f && broker.retained[kTopicAlert] == ok);
+      assert(eventlog::count("HA reads resumed") == 1);
+    }
   } else if (test == "meter-unset") {
     creds::restore(&prefs);
     assert(!plug::enabled() && !prefs.blobs.count("meter_v1"));

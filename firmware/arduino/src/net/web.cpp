@@ -41,6 +41,7 @@
 #include "system/eventlog.h"
 #include "system/odometer.h"
 #include "system/ota_rollback.h"
+#include "system/timeutil.h"
 
 // Static assets served verbatim. At file scope (not in the namespace) so the
 // unindented raw-string bodies do not fight the namespace indent rule --
@@ -147,10 +148,10 @@ void state_json(char* out, size_t cap) {
            sdcard::quarantined() ? "true" : "false", (unsigned long)sdcard::total_mb(),
            (unsigned long)sdcard::used_mb(), (unsigned long)sdcard::free_mb(), batt, WiFi.RSSI(),
            (unsigned long)wifi_link::drops(), mqtt_link::connected() ? "true" : "false",
-           millis() / 1000UL, WiFi.localIP().toString().c_str(), plug::enabled() ? "true" : "false",
-           plugs, fan::gas_boost_on() ? "true" : "false", fan::gas_speed(), fan::gas_voc_on(),
-           fan::gas_active() ? "true" : "false", odometer::wh_today(), odometer::cost_per_kwh(),
-           fan::output_fault() ? "true" : "false");
+           (unsigned long)uptime_s(), WiFi.localIP().toString().c_str(),
+           plug::enabled() ? "true" : "false", plugs, fan::gas_boost_on() ? "true" : "false",
+           fan::gas_speed(), fan::gas_voc_on(), fan::gas_active() ? "true" : "false",
+           odometer::wh_today(), odometer::cost_per_kwh(), fan::output_fault() ? "true" : "false");
 }
 
 void push_state() { sse::push(); }

@@ -10,9 +10,10 @@
 
 using mqtt_command::Command;
 using mqtt_command::decide;
-using mqtt_command::kNoEcho;
+using mqtt_command::Echoes;
 
 namespace {
+constexpr int kNoEcho = -1;
 constexpr const char* kSet = "garage/fan/set";
 constexpr uint32_t kGrace = 10000;
 constexpr uint32_t kUp = 5000;
@@ -20,8 +21,11 @@ constexpr uint32_t kLater = kUp + kGrace + 1;  // first instant past the window
 
 Command send(const char* payload, int echoed = kNoEcho, uint32_t now = kLater,
              const char* topic = kSet, uint32_t up = kUp) {
+  Echoes echoes;
+  if (echoed != kNoEcho)
+    echoes.sent(echoed);
   return decide(topic, kSet, reinterpret_cast<const uint8_t*>(payload),
-                static_cast<unsigned int>(strlen(payload)), echoed, now, up, kGrace);
+                static_cast<unsigned int>(strlen(payload)), &echoes, now, up, kGrace);
 }
 }  // namespace
 
@@ -83,9 +87,38 @@ static void test_other_topics_are_ignored() {
 static void test_payload_is_not_read_past_its_length() {
   // MQTT payloads carry no terminator; the bytes after `len` are not ours.
   const uint8_t raw[] = {'1', '2', '9', '9'};
-  const Command c = decide(kSet, kSet, raw, 2, kNoEcho, kLater, kUp, kGrace);
+  Echoes echoes;
+  const Command c = decide(kSet, kSet, raw, 2, &echoes, kLater, kUp, kGrace);
   TEST_ASSERT_TRUE(c.accept);
   TEST_ASSERT_EQUAL(12, c.speed);
+}
+
+static void test_an_overtaken_echo_is_ignored() {
+  Echoes echoes;
+  for (int s : {5, 4, 5})
+    echoes.sent(s);
+  auto arrives = [&](const char* p) {
+    return decide(kSet, kSet, reinterpret_cast<const uint8_t*>(p), 1, &echoes, kLater, kUp, kGrace);
+  };
+  TEST_ASSERT_FALSE(arrives("5").accept);  // the first 5, not the last
+  TEST_ASSERT_FALSE(arrives("4").accept);
+  const Command last = arrives("5");
+  TEST_ASSERT_TRUE(last.accept);
+  TEST_ASSERT_FALSE(last.manual);
+  TEST_ASSERT_TRUE(arrives("5").manual);  // nothing pending: a person
+}
+
+static void test_a_lost_echo_does_not_linger() {
+  Echoes echoes;
+  echoes.sent(5);
+  echoes.sent(4);
+  TEST_ASSERT_TRUE(echoes.returned(4) == Echoes::Match::kNewest);  // 5 never came
+  TEST_ASSERT_TRUE(echoes.returned(5) == Echoes::Match::kNone);
+  for (int s = 0; s <= 6; ++s)  // more than it holds: the oldest go
+    echoes.sent(s);
+  TEST_ASSERT_TRUE(echoes.returned(2) == Echoes::Match::kNone);
+  TEST_ASSERT_TRUE(echoes.returned(3) == Echoes::Match::kOlder);
+  TEST_ASSERT_TRUE(echoes.returned(6) == Echoes::Match::kNewest);
 }
 
 int main(int, char**) {
@@ -99,5 +132,7 @@ int main(int, char**) {
   RUN_TEST(test_bad_payloads_are_ignored);
   RUN_TEST(test_other_topics_are_ignored);
   RUN_TEST(test_payload_is_not_read_past_its_length);
+  RUN_TEST(test_an_overtaken_echo_is_ignored);
+  RUN_TEST(test_a_lost_echo_does_not_linger);
   return UNITY_END();
 }

@@ -6,6 +6,7 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 
+#include <cmath>
 #include <cstdio>
 
 #include "config.h"
@@ -23,8 +24,8 @@ WiFiClient g_net;
 PubSubClient g_mqtt(g_net);
 uint32_t g_last_reconnect_ms = 0;
 uint32_t g_up_ms = 0;
-uint32_t g_last_seen_up_ms = 0;              // last tick that observed a live session
-int g_echoed_speed = mqtt_command::kNoEcho;  // our own echo, awaiting its round trip
+uint32_t g_last_seen_up_ms = 0;  // last tick that observed a live session
+mqtt_command::Echoes g_echoes;   // our own publishes, awaiting their round trip
 bool g_ever = false;
 
 // The outdoor temperature used to arrive here too, on the subscribed
@@ -34,11 +35,10 @@ bool g_ever = false;
 // in 1.23.0: the fan fetches its own weather and this link carries fan
 // commands only. mqtt_command.h owns what a message means.
 void on_message(char* topic, uint8_t* payload, unsigned int len) {
-  const mqtt_command::Command c = mqtt_command::decide(
-      topic, kTopicSet, payload, len, g_echoed_speed, millis(), g_up_ms, kMqttGraceMs);
+  const mqtt_command::Command c = mqtt_command::decide(topic, kTopicSet, payload, len, &g_echoes,
+                                                       millis(), g_up_ms, kMqttGraceMs);
   if (!c.accept)
     return;
-  g_echoed_speed = mqtt_command::kNoEcho;
   fan::apply(c.speed, "mqtt", c.manual);
   publish_state(fan::speed());
 }
@@ -63,7 +63,7 @@ void echo_set(int speed) {
   // wheel and switch auto off. Auto could therefore make exactly one step
   // before disabling itself, forever; invisible until an outdoor reading
   // finally arrived and it tried to act (2026-08-09).
-  g_echoed_speed = speed;
+  g_echoes.sent(speed);
   char buf[4];
   snprintf(buf, sizeof(buf), "%d", speed);
   g_mqtt.publish(kTopicSet, buf, true);
@@ -78,8 +78,13 @@ void publish_alert(const char* payload) {
 void publish_climate(float t, float h, float p) {
   if (!g_mqtt.connected())
     return;
+  // The barometer is optional; "nan" is not JSON and would cost the reader the
+  // temperature and humidity as well.
+  char hpa[16] = "null";
+  if (!std::isnan(p))
+    snprintf(hpa, sizeof(hpa), "%.1f", p);
   char buf[96];
-  snprintf(buf, sizeof(buf), "{\"temp_c\":%.2f,\"rh\":%.1f,\"hpa\":%.1f}", t, h, p);
+  snprintf(buf, sizeof(buf), "{\"temp_c\":%.2f,\"rh\":%.1f,\"hpa\":%s}", t, h, hpa);
   g_mqtt.publish(kTopicClimate, buf, true);
 }
 
@@ -134,7 +139,7 @@ static void ensure_connected() {
     // wins, which also means a command someone else left retained while the fan
     // was away is dropped rather than obeyed late. A negative speed (raw duty,
     // or an output that never started) has no command to assert.
-    g_echoed_speed = mqtt_command::kNoEcho;
+    g_echoes.clear();
     if (fan::speed() >= 0)
       echo_set(fan::speed());
     g_mqtt.subscribe(kTopicSet);

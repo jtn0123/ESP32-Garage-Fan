@@ -107,7 +107,8 @@ inline constexpr const char* kTopicState = "garage/fan/state";
 inline constexpr const char* kTopicAvail = "garage/fan/availability";
 inline constexpr const char* kTopicClimate = "garage/climate";
 // Retained standing alert: {"kind":"plug_disagree",...} while the watt meter
-// contradicts the commanded speed, {"kind":"ok"} otherwise. Retained so a HA
+// contradicts the commanded speed, {"kind":"ok"} while it agrees and
+// {"kind":"unknown"} while there is no usable reading. Retained so a HA
 // automation sees the state on subscribe, not only on the edge; republished
 // on every broker connect so a reboot cannot leave a stale alarm standing.
 inline constexpr const char* kTopicAlert = "garage/fan/alert";

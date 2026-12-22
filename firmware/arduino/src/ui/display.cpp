@@ -22,7 +22,6 @@
 #include "sensors/air.h"
 #include "sensors/battery.h"
 #include "sensors/climate.h"
-#include "storage/history.h"
 #include "system/crashlog.h"
 #include "system/eventlog.h"
 #include "system/odometer.h"
@@ -91,10 +90,11 @@ class AsyncEink : public ThinkInk_213_Tricolor_MFGNR {
 
 AsyncEink* g_epd = nullptr;
 bool g_ok = false;
-// The refresh window. default_refresh_delay is 13 s for this glass and the
-// full blocking path measured 14.74 s; 16 s clears both with margin. While
+// The refresh window. The driver allows this glass 21 s (default_refresh_delay
+// in ThinkInk_213_Tricolor_MFGNR.h) and there is no busy pin to ask, so
+// powering down sooner could cut a slow, cold refresh short. While
 // g_refreshing, the panel owns itself and this module only watches the clock.
-constexpr uint32_t kRefreshHoldMs = 16000;
+constexpr uint32_t kRefreshHoldMs = 22000;
 bool g_refreshing = false;
 uint32_t g_refresh_kicked_ms = 0;
 uint32_t g_last_ms = 0;
@@ -172,9 +172,10 @@ void compose() {
   g_black->fillScreen(0);
   g_red->fillScreen(0);
 
+  climate::refresh_inside();  // only auto keeps it current between samples
   const float tin = climate::inside_c();
   const float tout = climate::outside_c_fresh();
-  const float rh = history::count() ? history::rh()[history::count() - 1] : NAN;
+  const float rh = air::rh();  // not the last logged row, which outlives a dead sensor
   const int speed = fan::speed();
 
   // ---- banner ---------------------------------------------------------------

@@ -242,9 +242,6 @@ void loop() {
     odometer::tick(fan::speed(), fresh && !isnan(meas) ? meas : est);
   }
   esp_task_wdt_reset();
-  TRAIL("epd");
-  display::maybe_render();
-  esp_task_wdt_reset();
   if (g_last_sample_ms == 0 || millis() - g_last_sample_ms >= kSampleMs) {
     g_last_sample_ms = millis();
     TRAIL("sample");
@@ -267,6 +264,10 @@ void loop() {
                   (unsigned long)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)),
                   (unsigned long)wifi_link::drops());
   }
+  // After the sample, so a frame shows this pass's readings and not the last's.
+  TRAIL("epd");
+  display::maybe_render();
+  esp_task_wdt_reset();
   if (millis() - g_last_auto_ms >= kAutoTickMs) {
     g_last_auto_ms = millis();
     // Serial-only heap trace: the 5-minute health line is the tape record;
@@ -283,9 +284,12 @@ void loop() {
     eventlog::flush_tick();
     weather::tick();       // internally rate-limited to one fetch per 10 min
     bootlog::tick();       // one line per boot, once the clock is trustworthy
-    plug::tick();          // watt-meter poll, rate-limited to one per 15 s
-    esp_task_wdt_reset();  // a blackholed resolver makes those fetches long ones
+    esp_task_wdt_reset();  // a blackholed resolver makes that fetch a long one
   }
+  // Watt meter, rate-limited to one poll per 15 s. Outside the 30 s block: in
+  // there it ran at half the rate its cycling profile and log lines count on.
+  plug::tick();
+  esp_task_wdt_reset();
   if (!mqtt_link::ever_connected() && !ota_rollback_image_confirmed() &&
       millis() > kUnconfirmedDeadlineMs) {
     sysreboot::restart("unconfirmed image never reached the broker; restarting");

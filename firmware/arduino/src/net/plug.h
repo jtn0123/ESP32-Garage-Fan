@@ -95,8 +95,10 @@ Reading trace_at(uint8_t i);
 /**
  * The retained kTopicAlert payload for the CURRENT verdict:
  * {"kind":"plug_disagree","speed":N,"expect_w":X,"measured_w":Y} or
- * {"kind":"ok"}. Published on both verdict edges and re-asserted on every
- * broker connect, so the retained value never outlives the condition.
+ * {"kind":"ok"}, or {"kind":"unknown"} without a usable reading. Published
+ * whenever what it last said stops being true and re-asserted on every broker
+ * connect, so the retained value never outlives the condition. Only for
+ * publishing: it records what the topic now says.
  */
 void alert_json(char* out, size_t cap);
 
