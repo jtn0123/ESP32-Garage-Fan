@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "fan/control.h"
+#include "fan/gas_boost.h"
 #include "net/web_gate.h"
 #include "net/numeric_arg.h"
 #include "system/odometer.h"
@@ -35,8 +36,9 @@ static void handle_config() {
     long high;
     void (*set)(int);
   };
-  const IntField ints[] = {{"gasspd", 1, 12, fan::set_gas_speed},
-                           {"gasvoc", 100, 500, fan::set_gas_voc_on},
+  const IntField ints[] = {{"gasspd", 1, 12, gas_boost::set_speed},
+                           {"gasvoc", 100, 500, gas_boost::set_voc_on},
+                           {"gasnox", 3, 100, gas_boost::set_nox_on},
                            {"max", 1, 12, fan::set_auto_max},
                            {"min", 0, 12, fan::set_auto_min}};
   struct RealField {
@@ -55,7 +57,7 @@ static void handle_config() {
     void (*set)(bool);
   };
   const BoolField bools[] = {{"auto", fan::set_auto},
-                             {"gason", fan::set_gas_boost},
+                             {"gason", gas_boost::set_on},
                              {"flooron", fan::set_floor_on},
                              {"starton", fan::set_start_on}};
   constexpr size_t kInts = sizeof(ints) / sizeof(ints[0]);

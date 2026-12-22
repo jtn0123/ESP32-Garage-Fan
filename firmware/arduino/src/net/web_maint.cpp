@@ -3,7 +3,6 @@
 #include "net/web_maint.h"
 
 #include <Arduino.h>
-#include <SD.h>
 
 #include <cstdio>
 
@@ -327,34 +326,6 @@ void handle_events() {
   http_tx::send_big(g_http->client(), "text/plain", out.c_str(), out.length());
 }
 
-// The whole flight-recorder file, not the 2 KB tail. Exists because the
-// sample log showed overnight 15-minute gaps (reboot + slow SNTP skips CSV
-// rows) and the only record of WHY the board rebooted at 22:37 was sitting in
-// /events.log with no way to read more than its last twenty lines.
-void handle_events_file() {
-  if (!sdcard::ok()) {
-    g_http->send(503, "application/json", "{\"error\":\"no card\"}");
-    return;
-  }
-  File f = SD.open("/events.log", FILE_READ);
-  if (!f) {
-    g_http->send(404, "application/json", "{\"error\":\"no events.log\"}");
-    return;
-  }
-  http_tx::Chunked tx(g_http->client(), "text/plain", "");
-  char buf[512];
-  while (true) {
-    const int got = f.read(reinterpret_cast<uint8_t*>(buf), sizeof(buf));
-    if (got <= 0)
-      break;
-    if (!tx.write(buf, static_cast<size_t>(got)))
-      break;
-    esp_task_wdt_reset();  // ~512 KB worst case through a slow peer
-  }
-  f.close();
-  tx.end();
-}
-
 }  // namespace
 
 void register_routes(WebServer& http, const char* token) {
@@ -367,7 +338,6 @@ void register_routes(WebServer& http, const char* token) {
   http.on("/api/sdformat", HTTP_POST, handle_sd_format);
   http.on("/api/sdpurge", HTTP_POST, handle_sd_purge);
   http.on("/api/events", handle_events);
-  http.on("/events.log", handle_events_file);
   http.on("/api/display", handle_display);
   http.on("/api/display/refresh", HTTP_POST, handle_display_refresh);
   http.on("/api/crash", handle_crash);

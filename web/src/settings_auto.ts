@@ -24,6 +24,13 @@ export const step = (
  */
 const LIMIT_SPAN_F = 2;
 
+/** What the exhaust trigger's hint adds for each `nox_ready`. */
+const NOX_WATCH: Record<`${boolean | null}`, string> = {
+  true: '',
+  false: ' Not watching yet: the sensor needs about 45 minutes after a restart.',
+  null: ' Not watching: the gas sensor is not answering.',
+};
+
 const degrees = (f: number): string => `${Number(f.toFixed(1))} °F`;
 
 export function autoGroups(d: SettingsDeps): Group[] {
@@ -78,13 +85,22 @@ export function autoGroups(d: SettingsDeps): Group[] {
         {
           kind: 'toggle',
           label: 'Gas boost',
-          hint: 'Bad air overrides a resting thermostat: while the VOC index is above the trigger, auto mode holds at least the boost speed. Releases 100 index points below the trigger, and never before 15 minutes of boosting. Needs the SGP41 warmed up — the boost simply stays off without it.',
+          hint: 'Bad air overrides a resting thermostat: while either index below is above its trigger, auto mode holds at least the boost speed, and never for less than 15 minutes. Needs the SGP41 warmed up — the boost simply stays off without it.',
           on: s.gas_on,
           toggle: () => d.setConfig(`gason=${s.gas_on ? 0 : 1}`),
         },
         step(
-          'Gas boost · trigger',
-          'VOC index that engages the boost. 100 is this sensor’s own 24 h average, so 250 means "clearly worse than normal for this garage".',
+          'Gas boost · exhaust trigger',
+          `NOx index that engages the boost: car exhaust. Clean air reads 1, and the boost releases once it is back to 1 or 2.${
+            NOX_WATCH[`${s.nox_ready}`]
+          }`,
+          `${s.gas_nox}`,
+          () => set(`gasnox=${Math.max(3, s.gas_nox - 1)}`),
+          () => set(`gasnox=${Math.min(100, s.gas_nox + 1)}`),
+        ),
+        step(
+          'Gas boost · bad air trigger',
+          'VOC index that engages the boost: paint, solvents, stale air. 100 is this sensor’s own 24 h average, so 250 means "clearly worse than normal for this garage". Releases 100 points below the trigger.',
           `${s.gas_voc}`,
           () => set(`gasvoc=${Math.max(100, s.gas_voc - 25)}`),
           () => set(`gasvoc=${Math.min(500, s.gas_voc + 25)}`),

@@ -6,6 +6,7 @@
 
 import type {
   ApiError,
+  Archive,
   Boots,
   DeviceInfo,
   DeviceState,
@@ -38,14 +39,17 @@ export function failureReason(err: unknown): string {
   return 'no answer from the controller';
 }
 
+/** Throw what the controller said, in its own words where it used any. */
+async function refuse(url: string, res: Response): Promise<never> {
+  const body = (await res.json().catch(() => null)) as Partial<ApiError> | null;
+  throw new ApiFailure(url, res.status, typeof body?.error === 'string' ? body.error : '');
+}
+
 async function json<T>(url: string, method: 'GET' | 'POST' = 'GET', init: RequestInit = {}): Promise<T> {
   // Timeout so a device that drops off the network mid-request fails the
   // call (and the poll retries) instead of holding a pending fetch forever.
   const res = await fetch(url, { ...init, method, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as Partial<ApiError> | null;
-    throw new ApiFailure(url, res.status, typeof body?.error === 'string' ? body.error : '');
-  }
+  if (!res.ok) await refuse(url, res);
   return (await res.json()) as T;
 }
 
@@ -77,6 +81,20 @@ export const getHistory = (days: number): Promise<History> =>
  */
 export const getBoots = (days: number): Promise<Boots> =>
   json<Boots>(`/api/boots?days=${days}`);
+
+/** What the card holds beyond the charts' range. */
+export const getArchive = (): Promise<Archive> => json<Archive>('/api/archive');
+
+/**
+ * One whole file off the card. Its own timeout: half a megabyte of event log
+ * is about ten seconds at the speed the controller can read and send it, and
+ * the 10 s every other call gets would cut it off.
+ */
+export async function getFile(url: string): Promise<Blob> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  if (!res.ok) await refuse(url, res);
+  return res.blob();
+}
 
 /**
  * Every command endpoint answers with the new state, so the UI never guesses.

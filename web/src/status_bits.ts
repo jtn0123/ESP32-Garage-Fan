@@ -70,8 +70,13 @@ export function plugColour(plug: DeviceState['plug'], configured: boolean): stri
 /** The GAS status bit: off (dim), armed (quiet), or actively boosting (loud). */
 function gasBit(s: DeviceState): { value: string; colour: string } {
   if (!s.gas_on) return { value: 'off', colour: DIM };
-  if (s.gas_active) return { value: `BOOSTING ≥${s.gas_spd}`, colour: OR };
-  return { value: `armed · trig ${s.gas_voc}`, colour: OUT };
+  if (s.gas_by) {
+    const cause = s.gas_by === 'nox' ? 'exhaust' : 'bad air';
+    return { value: `BOOSTING ≥${s.gas_spd} · ${cause}`, colour: OR };
+  }
+  if (s.nox_ready === null) return { value: 'no gas sensor', colour: DIM };
+  const nox = s.nox_ready ? `${s.gas_nox}` : 'warming up';
+  return { value: `armed · VOC ${s.gas_voc} · NOx ${nox}`, colour: OUT };
 }
 
 function bitValues(): { value: string; colour: string }[] {

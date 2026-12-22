@@ -10,10 +10,10 @@
 #include "config.h"
 #include "driver/gpio.h"
 #include "fan/auto_logic.h"
+#include "fan/gas_boost.h"
 #include "fan/winter.h"
 #include "soc/gpio_periph.h"
 #include "system/eventlog.h"
-#include "sensors/air.h"
 #include "sensors/climate.h"
 
 namespace fan {
@@ -30,10 +30,7 @@ int g_auto_max = 9;
 int g_auto_min = 0;                           // rest speed once equalized (0 = off)
 float g_auto_onf = 2.5f, g_auto_offf = 1.5f;  // engage/release, deg F
 bool g_auto_high = false;                     // hysteresis latch for fan_auto_decide
-bool g_gas_on = kFanGasDefaults.enabled;      // gas boost: VOC index forces a floor
-int g_gas_spd = kFanGasDefaults.boost_speed;
-int g_gas_voc = kFanGasDefaults.on_index;
-bool g_gas_high = false;  // hysteresis latch for fan_gas_floor
+bool g_auto_blind = false;                    // the last tick had a reading missing
 // Absolute limits (auto_logic.h): stored values survive the switch being off,
 // so flipping winter on and off does not lose the temperatures.
 bool g_floor_on = false;
@@ -43,12 +40,8 @@ float g_start_f = 74.0f;
 Winter g_winter;                     // the mode, and the setup it replaced
 FanLimit g_limit = FanLimit::kNone;  // what the last tick reported, for the console
 
-// Minimum-run dwell (auto_logic.h owns the why and the 15-min sizing): once
-// a latch engages it may not release for this many 30 s ticks. Engage stays
-// instant; only early surrender waits.
-constexpr uint16_t kMinRunTicks = 15 * 60 * 1000 / kAutoTickMs;
+constexpr uint16_t kMinRunTicks = fan_min_run_ticks(kAutoTickMs);
 uint16_t g_auto_run_ticks = 0;  // ticks the thermostat latch has been high
-uint16_t g_gas_run_ticks = 0;   // ticks the gas latch has been high
 
 // One auto-mode telemetry line per 5 minutes of ticks (see tick_auto).
 constexpr uint8_t kAutoLogTicks = 5 * 60 * 1000 / kAutoTickMs;
@@ -109,9 +102,10 @@ bool set_wave(uint16_t high_us) {
 // spell by hand would carry on that run when auto returns -- past the start
 // point, at a temperature that could not have started it.
 void forget_auto_run() {
-  g_auto_high = g_gas_high = false;
-  g_auto_run_ticks = g_gas_run_ticks = 0;
+  g_auto_high = g_auto_blind = false;
+  g_auto_run_ticks = 0;
   g_limit = FanLimit::kNone;
+  gas_boost::forget();
 }
 
 void save_winter() {
@@ -136,6 +130,7 @@ void set_notify(Notify cb) { g_notify = cb; }
 
 void restore(Preferences* prefs) {
   g_prefs = prefs;
+  gas_boost::restore(prefs);
   g_speed = 0;
   if (prefs) {
     g_auto_on = prefs->getBool("auto", false);
@@ -143,9 +138,6 @@ void restore(Preferences* prefs) {
     g_auto_min = prefs->getInt("amin", 0);
     g_auto_onf = prefs->getFloat("onf", 2.5f);
     g_auto_offf = prefs->getFloat("offf", 1.5f);
-    g_gas_on = prefs->getBool("gason", kFanGasDefaults.enabled);
-    g_gas_spd = prefs->getInt("gasspd", kFanGasDefaults.boost_speed);
-    g_gas_voc = prefs->getInt("gasvoc", kFanGasDefaults.on_index);
     g_floor_on = prefs->getBool("flooron", false);
     g_floor_f = prefs->getFloat("floorf", 64.0f);
     g_start_on = prefs->getBool("starton", false);
@@ -226,21 +218,10 @@ void tick_auto() {
   if (was_running && !g_auto_high && g_limit == FanLimit::kFloor)
     eventlog::log("limit", "low limit %.1fF reached at %.1fF: resting",
                   static_cast<double>(g_floor_f), static_cast<double>(inside * 9 / 5 + 32));
+  g_auto_blind = std::isnan(inside) || (std::isnan(outside) && g_limit != FanLimit::kFloor);
   // The gas floor layers under the thermostat: bad air forces a minimum
-  // speed, it never lowers what the thermostat wanted. The release edge of
-  // the latch goes to the flight recorder so "why did the fan spin up at
-  // 2am" has an answer.
-  FanGasCfg gcfg = kFanGasDefaults;
-  gcfg.enabled = g_gas_on;
-  gcfg.boost_speed = g_gas_spd;
-  gcfg.on_index = g_gas_voc;
-  gcfg.off_index = g_gas_voc - kGasReleaseGap > 0 ? g_gas_voc - kGasReleaseGap : 1;
-  const bool was_high = g_gas_high;
-  const int floor_speed = fan_gas_floor(static_cast<int>(air::voc_index()), &g_gas_high, gcfg,
-                                        &g_gas_run_ticks, kMinRunTicks);
-  if (g_gas_high != was_high)
-    eventlog::log("gas", "boost %s voc=%ld floor=%d", g_gas_high ? "ON" : "off",
-                  (long)air::voc_index(), floor_speed);
+  // speed, it never lowers what the thermostat wanted.
+  const int floor_speed = gas_boost::tick();
   next = fan_apply_gas_floor(next, prev, floor_speed);
   // One telemetry line every 5 minutes (10 ticks). The tape has always
   // recorded WHAT the thermostat did and never WHY, and the dwell counter --
@@ -251,7 +232,7 @@ void tick_auto() {
     g_auto_log_ticks = 0;
     char msg[80];
     fan_auto_log_line(msg, sizeof(msg), inside, outside, g_auto_high, g_auto_run_ticks,
-                      kMinRunTicks, g_auto_high ? cfg.max_speed : cfg.min_speed, g_gas_high,
+                      kMinRunTicks, g_auto_high ? cfg.max_speed : cfg.min_speed, floor_speed > 0,
                       g_limit);
     eventlog::log("auto", "%s", msg);
   }
@@ -310,10 +291,6 @@ float watts(int speed) {
 }
 
 bool auto_on() { return g_auto_on; }
-bool gas_boost_on() { return g_gas_on; }
-int gas_speed() { return g_gas_spd; }
-int gas_voc_on() { return g_gas_voc; }
-bool gas_active() { return g_gas_high; }
 bool floor_on() { return g_floor_on; }
 float floor_f() { return g_floor_f; }
 bool start_on() { return g_start_on; }
@@ -321,6 +298,14 @@ float start_f() { return g_start_f; }
 bool winter_on() { return g_winter.on; }
 // Manual mode has no thermostat, so nothing is being overridden.
 const char* limit() { return g_auto_on ? fan_limit_name(g_limit) : nullptr; }
+const char* why() {
+  if (g_speed < 0)
+    return g_output_fault ? "fault" : "raw";
+  if (!g_auto_on)
+    return "hand";
+  return fan_auto_why(gas_boost::cause(), gas_boost::speed(), g_auto_high ? g_auto_max : g_auto_min,
+                      g_auto_blind, g_auto_high, g_limit);
+}
 int auto_max() { return g_auto_max; }
 int auto_min() { return g_auto_min; }
 float engage_f() { return g_auto_onf; }
@@ -333,28 +318,6 @@ void set_auto(bool on) {
   if (g_prefs)
     g_prefs->putBool("auto", on);
   Serial.printf("auto mode %s\n", on ? "on" : "off");
-}
-
-void set_gas_boost(bool on) {
-  g_gas_on = on;
-  if (!on) {
-    g_gas_high = false;  // releasing the feature releases the latch too
-    g_gas_run_ticks = 0;
-  }
-  if (g_prefs)
-    g_prefs->putBool("gason", on);
-}
-
-void set_gas_speed(int v) {
-  g_gas_spd = v;
-  if (g_prefs)
-    g_prefs->putInt("gasspd", v);
-}
-
-void set_gas_voc_on(int v) {
-  g_gas_voc = v;
-  if (g_prefs)
-    g_prefs->putInt("gasvoc", v);
 }
 
 void set_auto_max(int v) {

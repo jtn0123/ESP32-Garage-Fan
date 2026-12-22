@@ -19,6 +19,9 @@
 /** fan/auto_logic.h::fan_limit_name -- the low limit or the start gate. */
 export type AutoLimit = 'floor' | 'start';
 
+/** fan/gas_boost.h::cause -- exhaust, or bad air in general. */
+export type GasCause = 'nox' | 'voc';
+
 /** GET /api/state -- also the payload pushed over SSE on port 8081. */
 export interface DeviceState {
   actuator_fault?: boolean; // driver rejected a PWM command; no RPM feedback
@@ -80,14 +83,22 @@ export interface DeviceState {
   plug: PlugState | null;
   /** A Home Assistant address and token are stored, so the meter is polled. */
   plug_on: boolean;
-  /** Gas boost: in auto mode a high VOC index forces a minimum speed. */
+  /** Gas boost: in auto mode bad air (either index) forces a minimum speed. */
   gas_on: boolean;
-  /** The floor speed enforced while the VOC latch holds (1-12). */
+  /** The floor speed enforced while either latch holds (1-12). */
   gas_spd: number;
   /** VOC index that latches the boost (release is 100 below). */
   gas_voc: number;
-  /** True while the latch is holding the floor right now. */
-  gas_active: boolean;
+  /** NOx index that latches it: car exhaust. Releases back at normal (1-2). */
+  gas_nox: number;
+  /** Which trigger is holding the floor right now, or null when neither is. */
+  gas_by: GasCause | null;
+  /**
+   * False for the first 45 minutes or so after a restart, while the sensor's
+   * NOx index climbs and falls by itself; the exhaust trigger waits for it.
+   * Null when there is no gas sensor answering, so neither trigger can act.
+   */
+  nox_ready: boolean | null;
   /** Fan watt-hours since local midnight (measured watts when available). */
   wh_today: number;
   /** Electricity price, $/kWh — display math for the cost readouts. */
@@ -365,4 +376,17 @@ export interface Health {
   power_ok: boolean; // also true with no meter; see power_monitored
   power_monitored: boolean; // false: nothing is checking the fan obeys
   actuator_ok: boolean;
+}
+
+/**
+ * GET /api/archive -- what the card holds beyond the charts' 60 days. The
+ * lists come in the card's own order, not sorted.
+ */
+export interface Archive {
+  /** YYYYMMDD of the oldest one-minute file (/minute.csv?day=), null if none. */
+  first_day: string | null;
+  /** YYYYMM of every five-minute file (/month.csv?month=). */
+  months: string[];
+  /** Finished event logs (/events.log?part=): YYYYMMDD, YYYYMMDD-N, or "old". */
+  logs: string[];
 }

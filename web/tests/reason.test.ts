@@ -20,7 +20,7 @@ const base = (over: Partial<DeviceState>): DeviceState =>
     start_f: 74,
     limit: null,
     outside_f: 30,
-    gas_active: false,
+    gas_by: null,
     ...over,
   }) as DeviceState;
 
@@ -55,7 +55,7 @@ describe('liveReason: the low limit', () => {
   });
 
   it('does not contradict a running gas boost', () => {
-    const text = liveReason(base({ limit: 'floor', gas_active: true, speed: 6 }), 63);
+    const text = liveReason(base({ limit: 'floor', gas_by: 'voc' as const, speed: 6 }), 63);
     expect(text).toContain('gas boost is still running');
   });
 
@@ -67,7 +67,7 @@ describe('liveReason: the low limit', () => {
 });
 
 describe('liveReason: gas boost', () => {
-  const boosting = { gas_active: true, gas_spd: 6, speed: 6 };
+  const boosting = { gas_by: 'voc' as const, gas_spd: 6, speed: 6 };
 
   it('says bad air is why the fan runs, not that the thermostat left it off', () => {
     for (const [over, garage] of [[{ limit: 'start' as const }, 70], [{}, 31], [{}, 32]] as const) {
@@ -75,6 +75,12 @@ describe('liveReason: gas boost', () => {
       expect(text).toContain('gas boost is holding the fan at speed 6');
       expect(text).not.toContain('off until');
     }
+  });
+
+  it('names exhaust as the cause when that is what set it off', () => {
+    const text = liveReason(base({ ...boosting, gas_by: 'nox' }), 70);
+    expect(text).toContain('Exhaust in the air: the gas boost is holding the fan at speed 6');
+    expect(liveReason(base({ ...boosting, gas_by: 'nox', limit: 'floor' }), 63)).toContain('for exhaust.');
   });
 
   it('leaves the credit with the thermostat when it runs faster on its own', () => {

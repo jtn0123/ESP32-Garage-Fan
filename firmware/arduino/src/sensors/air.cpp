@@ -10,6 +10,7 @@
 
 #include <cmath>
 
+#include "sensors/nox_settle.h"
 #include "sensors/presence.h"
 #include "sensors/rolling.h"
 #include "system/eventlog.h"
@@ -41,11 +42,13 @@ int32_t g_nox = -1;
 
 // 30 samples at the 1 Hz tick = a 30 s mean. The raw g_t/g_h stay for the
 // SGP41's compensation input (instantaneous is correct there); everything
-// outside this module sees the mean. NOx is deliberately not smoothed --
-// nothing decides on it.
+// outside this module sees the mean. NOx is deliberately not smoothed: of the
+// 61 exhaust spikes in 60 days only 3 lasted a single reading, and a mean would
+// only start the fan later.
 sensors::RollingAvg<30> g_t_avg;
 sensors::RollingAvg<30> g_h_avg;
 sensors::RollingAvg<30> g_voc_avg;
+sensors::NoxSettle g_nox_settle;
 
 // Address-only transaction: one quiet NACK when nothing is there, so looking
 // for a sensor that was never fitted costs microseconds and logs nothing.
@@ -88,27 +91,12 @@ void look_for_missing(uint32_t now) {
     g_conditioning_left = kConditioningTicks;
     g_voc_raw = g_nox_raw = g_voc = g_nox = -1;
     g_voc_avg.reset();
+    g_nox_settle.reset();
     eventlog::log("air", "sgp41 back");
   }
 }
 
-}  // namespace
-
-void begin() {
-  g_sgp.begin(Wire);
-  const uint32_t now = millis();
-  g_sht_there.probed(probe_sht(), now);
-  g_sgp_there.probed(probe_sgp(), now);
-  eventlog::log("air", "sht41=%s sgp41=%s", sht_ok() ? "ok" : "absent", sgp_ok() ? "ok" : "absent");
-}
-
-void tick() {
-  const uint32_t now = millis();
-  if (now - g_last_tick_ms < 1000)
-    return;
-  g_last_tick_ms = now;
-  look_for_missing(now);
-
+void read_sht(uint32_t now) {
   if (g_sht_there.up()) {
     sensors_event_t hum;
     sensors_event_t temp;
@@ -129,7 +117,9 @@ void tick() {
       g_h_avg.reset();
     }
   }
+}
 
+void read_sgp(uint32_t now) {
   if (!g_sgp_there.up())
     return;
   // Compensation in the SGP41's fixed-point format; datasheet defaults when
@@ -169,9 +159,31 @@ void tick() {
   g_nox_raw = nox;
   g_voc = g_voc_algo.process(voc);
   g_nox = g_nox_algo.process(nox);
+  g_nox_settle.feed(g_nox, now);
   // 0 is the index algorithm's warm-up blackout, not a reading.
   if (g_voc > 0)
     g_voc_avg.push(static_cast<float>(g_voc));
+}
+
+}  // namespace
+
+void begin() {
+  g_sgp.begin(Wire);
+  const uint32_t now = millis();
+  g_sht_there.probed(probe_sht(), now);
+  g_sgp_there.probed(probe_sgp(), now);
+  eventlog::log("air", "sht41=%s sgp41=%s", sht_ok() ? "ok" : "absent", sgp_ok() ? "ok" : "absent");
+}
+
+bool tick() {
+  const uint32_t now = millis();
+  if (now - g_last_tick_ms < 1000)
+    return false;
+  g_last_tick_ms = now;
+  look_for_missing(now);
+  read_sht(now);
+  read_sgp(now);
+  return true;
 }
 
 bool sht_ok() { return g_sht_there.up(); }
@@ -188,5 +200,12 @@ int32_t voc_index() {
   return g_voc_avg.empty() ? g_voc : static_cast<int32_t>(lroundf(g_voc_avg.avg()));
 }
 int32_t nox_index() { return sgp_ok() ? g_nox : -1; }
+bool nox_settled() { return sgp_ok() && g_nox_settle.done(); }
+
+Reading latest() {
+  const auto real = [](int32_t v) { return sgp_ok() && v > 0 ? static_cast<float>(v) : NAN; };
+  return {sht_ok() ? g_t : NAN, sht_ok() ? g_h : NAN, real(g_voc),
+          real(g_nox),          real(g_voc_raw),      real(g_nox_raw)};
+}
 
 }  // namespace air

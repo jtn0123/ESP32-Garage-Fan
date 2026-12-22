@@ -10,6 +10,8 @@
 #include "net/web_controls.h"
 #include "net/web_provision.h"
 #include "fan/control.h"
+#include "fan/gas_boost.h"
+#include "sensors/air.h"
 #include "sensors/climate.h"
 #include "system/odometer.h"
 static WebServer http;
@@ -190,6 +192,48 @@ int main(int argc, char** argv) {
     // Manual mode has no thermostat, so it claims no limit.
     fan::set_auto(false);
     assert(fan::limit() == nullptr);
+  } else if (test == "gas-config") {
+    assert(gas_boost::nox_on() == 5 && gas_boost::voc_on() == 250 && gas_boost::speed() == 6);
+    assert(config("gasnox", "8") == 200 && config("gasvoc", "300") == 200);
+    assert(config("gasspd", "7") == 200 && config("gason", "0") == 200);
+    fan::restore(&prefs);  // what a reboot would read back
+    assert(gas_boost::nox_on() == 8 && gas_boost::voc_on() == 300);
+    assert(gas_boost::speed() == 7 && !gas_boost::on());
+    for (const char* bad : {"2", "101", "5junk", ""})
+      assert(config("gasnox", bad) == 400 && gas_boost::nox_on() == 8);
+  } else if (test == "exhaust") {
+    // A cold morning: the garage sits at the low limit and the car starts.
+    climate::garage_c = 17;
+    climate::yard_c = -5;
+    config("winter", "1");
+    const auto ticks = [](int n) {
+      for (int i = 0; i < n; ++i)
+        fan::tick_auto();
+    };
+    air::nox = 9;
+    air::settled = false;  // the sensor's own climb after a restart
+    ticks(10);
+    assert(fan::speed() == 0 && !gas_boost::cause());
+    assert(std::strcmp(fan::why(), "floor") == 0);
+    air::settled = true;
+    ticks(6);
+    assert(fan::speed() == 6 && std::strcmp(gas_boost::cause(), "nox") == 0);
+    assert(std::strcmp(fan::why(), "nox") == 0);
+    air::nox = 1;  // gone within the minute: the 15 are still served
+    ticks(24);
+    assert(fan::speed() == 6);
+    ticks(8);
+    assert(fan::speed() == 0 && !gas_boost::cause());
+    // The two triggers hold separately: clean air by one does not end the other.
+    air::voc = 400;
+    air::nox = 9;
+    ticks(40);
+    air::nox = 1;
+    ticks(1);
+    assert(std::strcmp(gas_boost::cause(), "voc") == 0 && fan::speed() == 6);
+    // Taken over by hand, auto starts over.
+    fan::apply(2, "http", true);
+    assert(!gas_boost::cause() && std::strcmp(fan::why(), "hand") == 0);
   } else if (test == "winter-manual") {
     // 68 F garage, cold yard, fan left running by hand: the button rests it,
     // and pressing it again puts the hand-set speed back.

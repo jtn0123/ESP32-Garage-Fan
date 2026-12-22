@@ -46,6 +46,11 @@ inline bool latch_min_run(bool was, bool want, uint16_t* run_ticks, uint16_t min
   return want;
 }
 
+/** The dwell in ticks of `tick_ms`; both latches serve the same one. */
+constexpr uint16_t fan_min_run_ticks(uint32_t tick_ms) {
+  return static_cast<uint16_t>(15UL * 60 * 1000 / tick_ms);
+}
+
 inline constexpr float kLimitOff = std::numeric_limits<float>::quiet_NaN();
 
 struct FanAutoCfg {
@@ -166,8 +171,8 @@ inline const char* fan_limit_name(FanLimit limit) {
 struct FanGasCfg {
   bool enabled;
   int boost_speed;  // the floor while latched
-  int on_index;     // latch when VOC index >= this
-  int off_index;    // release when VOC index <= this (hysteresis gap)
+  int on_index;     // latch when the index >= this
+  int off_index;    // release when the index <= this (hysteresis gap)
 };
 
 // How far below the engage index the release sits. 100, not the original 50.
@@ -192,6 +197,11 @@ inline constexpr int kGasReleaseGap = 100;
 // cleaning the air rather than by passing through it.
 inline constexpr FanGasCfg kFanGasDefaults{true, 6, 250, 250 - kGasReleaseGap};
 
+// Car exhaust, on the NOx index: the same latch, a different scale. The index
+// rests at 1 in clean air, so 5 is well clear of normal. It stays on until the
+// index is back to normal (sensors::kNoxNormal).
+inline constexpr FanGasCfg kFanNoxDefaults{true, 6, 5, 2};
+
 // The floor to enforce this tick, 0 when none. `gas_high` is the hysteresis
 // latch, owned by the caller across ticks.
 // - index <= 0 means warming up (0) or no sensor (-1): the latch CLEARS,
@@ -201,18 +211,18 @@ inline constexpr FanGasCfg kFanGasDefaults{true, 6, 250, 250 - kGasReleaseGap};
 //   auto, not to noise.
 // - `run_ticks`/`min_run_ticks`: minimum-run dwell on the release edge (see
 //   latch_min_run). Callers that pass no counter get the undwelled latch.
-inline int fan_gas_floor(int voc_index, bool* gas_high, const FanGasCfg& cfg,
+inline int fan_gas_floor(int index, bool* gas_high, const FanGasCfg& cfg,
                          uint16_t* run_ticks = nullptr, uint16_t min_run_ticks = 0) {
-  if (!cfg.enabled || voc_index <= 0) {
+  if (!cfg.enabled || index <= 0) {
     *gas_high = false;
     if (run_ticks)
       *run_ticks = 0;
     return 0;
   }
   bool want = *gas_high;
-  if (voc_index >= cfg.on_index)
+  if (index >= cfg.on_index)
     want = true;
-  else if (voc_index <= cfg.off_index)
+  else if (index <= cfg.off_index)
     want = false;
   if (run_ticks)
     want = latch_min_run(*gas_high, want, run_ticks, min_run_ticks);
@@ -270,4 +280,21 @@ inline int fan_apply_gas_floor(int next, int prev_speed, int floor_speed) {
   if (floor_speed <= 0 || next >= floor_speed)
     return next;
   return prev_speed < floor_speed ? prev_speed + 1 : floor_speed;
+}
+
+/**
+ * Why the fan is at the speed it is at in auto, in one word for the one-minute
+ * log. The gas boost is the reason only while it asks for more than the
+ * thermostat's own `target`; "hold" is a blind tick, where nothing decides.
+ */
+inline const char* fan_auto_why(const char* gas_cause, int gas_speed, int target, bool blind,
+                                bool high, FanLimit limit) {
+  if (gas_cause && gas_speed > target)
+    return gas_cause;
+  if (blind)
+    return "hold";
+  if (high)
+    return "vent";
+  const char* name = fan_limit_name(limit);
+  return name ? name : "rest";
 }

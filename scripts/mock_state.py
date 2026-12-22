@@ -63,7 +63,10 @@ STATE: Json = {
     "gas_on": True,
     "gas_spd": 6,
     "gas_voc": 250,
-    "gas_active": False,
+    "gas_nox": 5,
+    # Both driven by the SCEN "gas" knob.
+    "gas_by": None,
+    "nox_ready": True,
     "wh_today": 412.5,
     "cost_kwh": 0.15,
 }
@@ -135,6 +138,10 @@ SCEN: Json = {
     # garage is at the low limit), "start" (warmer than the yard but under the
     # start point), or "none". Winter states; summer hardware never shows them.
     "limit": "none",
+    # The gas boost: "ready" watching both indices, "warming" the first 45
+    # minutes after a restart (exhaust not watched yet), "absent" no gas sensor
+    # answering, "voc" / "nox" boosting for bad air or for exhaust.
+    "gas": "ready",
 }
 
 
@@ -172,6 +179,7 @@ SCEN_SPEC: dict[str, ScenSpec] = {
     "ota_fw": ("version",),  # X.Y.Z or none
     "fw": ("version",),  # what the board reports; resets after an /update
     "limit": ("choice", "none", "floor", "start"),
+    "gas": ("choice", "ready", "warming", "absent", "voc", "nox"),
 }
 
 

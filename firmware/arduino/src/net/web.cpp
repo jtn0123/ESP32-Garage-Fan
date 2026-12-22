@@ -16,6 +16,7 @@
 #include "config.h"
 #include "esp_ota_ops.h"
 #include "fan/control.h"
+#include "fan/gas_boost.h"
 #include "generated_page.h"
 #include "generated_wire.h"
 #include "net/creds.h"
@@ -24,6 +25,7 @@
 #include "net/mqtt_link.h"
 #include "net/plug.h"
 #include "net/sse.h"
+#include "net/web_archive.h"
 #include "net/web_debug.h"
 #include "net/web_controls.h"
 #include "net/web_gate.h"
@@ -125,6 +127,10 @@ void state_json(char* out, size_t cap) {
   char limit[12] = "null";
   if (const char* name = fan::limit())
     snprintf(limit, sizeof(limit), "\"%s\"", name);
+  char gas_by[12] = "null";
+  if (const char* name = gas_boost::cause())
+    snprintf(gas_by, sizeof(gas_by), "\"%s\"", name);
+  const char* nox_ready = !air::sgp_ok() ? "null" : (air::nox_settled() ? "true" : "false");
   // Keys are the WK_* macros generated from web/src/types.ts -- rename a
   // field there and this stops compiling instead of silently drifting.
   snprintf(out, cap,
@@ -136,8 +142,8 @@ void state_json(char* out, size_t cap) {
            "%s," WK_SD_TOTAL_MB "%lu," WK_SD_USED_MB "%lu," WK_SD_FREE_MB "%lu," WK_BATT
            "%s," WK_RSSI "%d," WK_DROPS "%lu," WK_MQTT "%s," WK_UPTIME_S "%lu," WK_IP
            "\"%s\"," WK_PLUG_ON "%s," WK_PLUG "%s," WK_GAS_ON "%s," WK_GAS_SPD "%d," WK_GAS_VOC
-           "%d," WK_GAS_ACTIVE "%s," WK_WH_TODAY "%.1f," WK_COST_KWH "%.3f," WK_ACTUATOR_FAULT
-           "%s}",
+           "%d," WK_GAS_NOX "%d," WK_GAS_BY "%s," WK_NOX_READY "%s," WK_WH_TODAY "%.1f," WK_COST_KWH
+           "%.3f," WK_ACTUATOR_FAULT "%s}",
            fan::speed(), fan::auto_on() ? "true" : "false", fan::auto_max(), fan::auto_min(),
            fan::engage_f(), fan::release_f(), fan::floor_on() ? "true" : "false", fan::floor_f(),
            fan::start_on() ? "true" : "false", fan::start_f(), fan::winter_on() ? "true" : "false",
@@ -149,8 +155,8 @@ void state_json(char* out, size_t cap) {
            (unsigned long)sdcard::used_mb(), (unsigned long)sdcard::free_mb(), batt, WiFi.RSSI(),
            (unsigned long)wifi_link::drops(), mqtt_link::connected() ? "true" : "false",
            (unsigned long)uptime_s(), WiFi.localIP().toString().c_str(),
-           plug::enabled() ? "true" : "false", plugs, fan::gas_boost_on() ? "true" : "false",
-           fan::gas_speed(), fan::gas_voc_on(), fan::gas_active() ? "true" : "false",
+           plug::enabled() ? "true" : "false", plugs, gas_boost::on() ? "true" : "false",
+           gas_boost::speed(), gas_boost::voc_on(), gas_boost::nox_on(), gas_by, nox_ready,
            odometer::wh_today(), odometer::cost_per_kwh(), fan::output_fault() ? "true" : "false");
 }
 
@@ -278,6 +284,7 @@ void begin(Preferences* prefs) {
     http_tx::send_big(g_http.client(), "image/svg+xml", kIcon, sizeof(kIcon) - 1);
   });
   web_history::register_routes(g_http);
+  web_archive::register_routes(g_http);
   web_health::register_routes(g_http);
   web_maint::register_routes(g_http, g_token);
   web_debug::register_routes(g_http, g_token);

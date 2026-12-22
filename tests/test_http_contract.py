@@ -412,7 +412,7 @@ def test_download_csv_has_the_full_column_set(mock: subprocess.Popen[bytes]) -> 
     assert status == 200
     header = body.decode().splitlines()[0]
     assert header == (
-        "epoch,temp_c,rh,hpa,outside_f,speed,batt_v,chg,watts,voc_raw,nox_raw,voc,nox"
+        "epoch,temp_c,rh,hpa,outside_f,speed,batt_v,chg,watts,voc_raw,nox_raw,voc,nox,flips,w_min,w_max"
     )
 
 
@@ -610,3 +610,50 @@ def test_legacy_query_token_cannot_provision(mock: subprocess.Popen[bytes]) -> N
     with pytest.raises(urllib.error.HTTPError) as error:
         urllib.request.urlopen(r, timeout=5)
     assert error.value.code == 403
+
+
+def fetch(path: str) -> tuple[int, str]:
+    try:
+        with urllib.request.urlopen(BASE + path, timeout=5) as f:
+            return f.status, f.read().decode()
+    except urllib.error.HTTPError as err:
+        return err.code, err.read().decode()
+
+
+def test_everything_the_archive_lists_can_be_downloaded(mock: subprocess.Popen[bytes]) -> None:
+    have = get_json("/api/archive")
+    assert sorted(have) == ["first_day", "logs", "months"]
+    paths = [f"/minute.csv?day={have['first_day']}", "/events.log"]
+    paths += [f"/month.csv?month={m}" for m in have["months"]]
+    paths += [f"/events.log?part={name}" for name in have["logs"]]
+    for path in paths:
+        code, body = fetch(path)
+        assert code == 200 and body, path
+
+
+@pytest.mark.parametrize(
+    "path,code",
+    [
+        ("/minute.csv", 400),
+        ("/minute.csv?day=2026-12-21", 400),
+        ("/minute.csv?day=20200101", 404),
+        ("/month.csv?month=20261", 400),
+        ("/month.csv?month=200001", 404),
+        ("/events.log?part=../secret", 400),
+        ("/events.log?part=20200101", 404),
+    ],
+)
+def test_a_file_that_is_not_there_is_an_error_not_an_empty_file(
+    mock: subprocess.Popen[bytes], path: str, code: int
+) -> None:
+    got, body = fetch(path)
+    assert got == code and json.loads(body)["error"]
+
+
+def test_the_archive_needs_the_card(mock: subprocess.Popen[bytes]) -> None:
+    scen(card="false")
+    try:
+        for path in ("/api/archive", "/minute.csv?day=20261221", "/events.log"):
+            assert fetch(path)[0] == 503, path
+    finally:
+        scen(card="true")

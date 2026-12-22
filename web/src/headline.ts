@@ -53,7 +53,7 @@ function make(word: string, detail: string | null, tone: HeadTone, s: DeviceStat
 
 /** Auto is on: which of its states is in charge right now. */
 function autoHeadline(s: DeviceState): Headline {
-  if (gasInCharge(s)) return make('GAS BOOST', null, 'gas', s);
+  if (gasInCharge(s)) return make('GAS BOOST', s.gas_by === 'nox' ? 'EXHAUST' : 'BAD AIR', 'gas', s);
   if (s.limit === 'floor') return make('HELD', 'LOW LIMIT', 'floor', s);
   if (s.limit === 'start') return make('WAITING', 'START POINT', 'start', s);
   // No yard reading: auto holds the last speed rather than guessing, so

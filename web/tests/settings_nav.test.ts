@@ -15,7 +15,7 @@ const state = {
   sd_q: false, sd_total_mb: 28887, sd_used_mb: 28677, sd_free_mb: 210,
   batt: { v: 4.195, pct: 100, chg: true, eta_h: null, mvh: -6 },
   rssi: -63, uptime_s: 1838, ip: '127.0.0.1',
-  gas_on: true, gas_spd: 6, gas_voc: 250, gas_active: false, wh_today: 412.5, cost_kwh: 0.15,
+  gas_on: true, gas_spd: 6, gas_voc: 250, gas_by: null, gas_nox: 5, nox_ready: true, wh_today: 412.5, cost_kwh: 0.15,
 } as unknown as DeviceState;
 
 const noop = (): void => {};

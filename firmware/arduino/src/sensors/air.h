@@ -26,8 +26,8 @@ void begin();
 
 /** 1 Hz worker: retries for a missing sensor, SGP41 conditioning, then raw measurement into the two
  * gas index algorithms, with SHT41 compensation when available. Rate-limits itself; call from the
- * loop. */
-void tick();
+ * loop. True when this call took a second's readings. */
+bool tick();
 
 bool sht_ok();
 bool sgp_ok();
@@ -44,5 +44,21 @@ int32_t nox_raw();
  *  still warming up, -1 when the sensor is absent. */
 int32_t voc_index();
 int32_t nox_index();
+
+/** False for the first 45 minutes or so after a power-up, while the NOx index
+ *  climbs and falls on its own (nox_settle.h). Nothing may act on it before. */
+bool nox_settled();
+
+/** The latest second, unsmoothed, for the one-minute log. NAN where there is
+ *  no reading, the index algorithms' warm-up included. */
+struct Reading {
+  float temp_c;
+  float rh;
+  float voc;
+  float nox;
+  float voc_raw;
+  float nox_raw;
+};
+Reading latest();
 
 }  // namespace air

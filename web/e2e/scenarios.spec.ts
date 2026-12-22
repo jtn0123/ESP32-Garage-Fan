@@ -419,3 +419,38 @@ test('a console opened cold against a dead controller says so', async ({ page })
   // And it must not claim a reading it never had.
   await expect(page.locator('#stamp')).not.toHaveText('NOW');
 });
+
+test('exhaust is named as the reason the fan runs', async ({ page }) => {
+  await page.request.post('/api/config?auto=1');
+  await page.request.post('/api/set?speed=6');
+  await scen(page, { gas: 'nox' });
+  await openConsole(page);
+  await expect(page.locator('#fhw')).toHaveText('GAS BOOST');
+  await expect(page.locator('#fhdet')).toHaveText('EXHAUST');
+  await expect(page.locator('#reason')).toContainText('Exhaust in the air');
+  await expect(page.locator('#stats')).toContainText('BOOSTING ≥6 · exhaust');
+});
+
+test('the exhaust trigger says it is not watching yet after a restart', async ({ page }) => {
+  await scen(page, { gas: 'warming' });
+  await openConsole(page);
+  await expect(page.locator('#stats')).toContainText('NOx warming up');
+  await page.locator('#nav').click();
+  await expect(
+    page.locator('#groups .grow', { hasText: 'Gas boost · exhaust trigger' }),
+  ).toContainText('Not watching yet');
+  // With no sensor there is nothing to wait for, and the page must not promise it.
+  await scen(page, { gas: 'absent' });
+  await page.reload();
+  await expect(page.locator('#stats')).toContainText('no gas sensor');
+});
+
+test('older data says so when there is no card', async ({ page }) => {
+  await scen(page, { card: 'false' });
+  await openConsole(page);
+  await page.locator('#nav').click();
+  const msg = page.locator('#archmsg');
+  await expect(msg).toHaveText('could not list the card: sd card not mounted');
+  await page.getByRole('button', { name: 'download one minute' }).click();
+  await expect(msg).toHaveText('could not download it: sd card not mounted');
+});

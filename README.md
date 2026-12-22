@@ -27,11 +27,25 @@ cable into a computer: the fan drives 5 V out on VBUS.
   garage from 74 down to 64 and then stays off. The **Winter** button on the
   main page switches on auto and both limits together (`/api/config?winter=1`)
   and, pressed again, puts the previous setup back.
+- **Gas boost** — in auto, bad air runs the fan at a set speed (6) whatever the
+  temperatures say, winter limits included, for at least 15 minutes and until
+  the air clears. Two triggers, each with its own setting under Settings → Auto
+  mode: **exhaust** (NOx index 5; clean air reads 1) and **bad air** (VOC index
+  250; 100 is this garage's own average). The exhaust trigger starts watching
+  about 45 minutes after a restart, because the sensor's NOx reading climbs past
+  5 by itself while it settles
+- **Records kept for good** on the microSD card, under Settings → Device →
+  Older data: one row per minute with the average, lowest and highest of every
+  reading and why the fan was running (one file per day, about 50 MB a year);
+  the five-minute rows behind the charts, by month; and every event log, not
+  only the last ten days
 - **Update check** — the console asks GitHub Releases whether a newer tag
   exists and links the `.bin`; the controller itself never talks to the
   internet, so there is no TLS stack on the device
 - **HTTP API** — reads are `GET`: `/api/state`, `/api/device` (duty table,
-  identity, broker), `/api/history?days=1|7|30`, `/api/stats`. Writes are
+  identity, broker), `/api/history?days=1|7|30`, `/api/stats`. Files off the
+  card: `/api/archive` lists them, then `/minute.csv?day=YYYYMMDD`,
+  `/month.csv?month=YYYYMM`, `/events.log` and `/events.log?part=NAME`. Writes are
   **`POST` only** — `/api/set?speed=0..12`, `/api/config`, `/api/raw`,
   `/api/restart`, `/api/sdformat`, `/api/sdpurge` — and they additionally
   refuse a request carrying a foreign `Origin`, since a cross-origin HTML form

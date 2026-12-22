@@ -29,7 +29,13 @@ def firmware_handlers(tmp_path_factory: pytest.TempPathFactory) -> Path:
         tmp_path_factory.mktemp("firmware-handlers") / "handlers",
         "handlers.cpp",
         [HOST / "stubs", SRC],
-        ["net/web_controls.cpp", "net/web_provision.cpp", "net/creds.cpp", "fan/control.cpp"],
+        [
+            "net/web_controls.cpp",
+            "net/web_provision.cpp",
+            "net/creds.cpp",
+            "fan/control.cpp",
+            "fan/gas_boost.cpp",
+        ],
     )
 
 
@@ -47,8 +53,20 @@ def firmware_io(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "net/plug.cpp",
             "net/creds.cpp",
             "fan/control.cpp",
+            "fan/gas_boost.cpp",
             "sensors/air.cpp",
         ],
+    )
+
+
+@pytest.fixture(scope="module")
+def firmware_card(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Everything that keeps files on the card, and hands them out."""
+    return build(
+        tmp_path_factory.mktemp("firmware-card") / "card",
+        "card.cpp",
+        [HOST / "card_stubs", SRC, HOST / "stubs"],
+        ["storage/sdcard.cpp", "storage/minute_log.cpp", "net/web_archive.cpp"],
     )
 
 
@@ -66,6 +84,8 @@ def firmware_io(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "numeric-speed",
         "numeric-config",
         "limit-config",
+        "gas-config",
+        "exhaust",
         "winter-manual",
         "winter-auto",
         "winter-by-hand",
@@ -101,6 +121,8 @@ def test_production_handler(firmware_handlers: Path, case: str) -> None:
         "thermometer-returns",
         "thermometer-late",
         "gas-sensor-returns",
+        "exhaust-warmup",
+        "one-second",
         "meter-survives-release",
         "meter-unset",
         "meter-alert",
@@ -109,4 +131,28 @@ def test_production_handler(firmware_handlers: Path, case: str) -> None:
 )
 def test_production_io(firmware_io: Path, case: str) -> None:
     done = subprocess.run([str(firmware_io), case], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "minute-rows",
+        "minute-days",
+        "minute-torn-row",
+        "minute-no-clock",
+        "minute-card-pulled",
+        "minute-write-refused",
+        "log-archive",
+        "log-no-clock",
+        "log-rename-refused",
+        "list",
+        "downloads",
+        "bad-names",
+        "no-card",
+        "read-fails",
+    ],
+)
+def test_production_card(firmware_card: Path, case: str) -> None:
+    done = subprocess.run([str(firmware_card), case], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr

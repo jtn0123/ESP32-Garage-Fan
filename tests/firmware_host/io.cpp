@@ -6,6 +6,7 @@
 #include <string>
 #include "PubSubClient.h"
 #include "Adafruit_SHT4x.h"
+#include "NOxGasIndexAlgorithm.h"
 #include "SensirionI2CSgp41.h"
 #include "config.h"
 #include "fan/control.h"
@@ -165,6 +166,36 @@ int main(int argc, char** argv) {
     run_air(10);
     assert(sgp_conditionings == 20 && air::voc_index() == 120);
     assert(eventlog::count("sgp41 back") == 1);
+  } else if (test == "exhaust-warmup") {
+    // The index climbs by itself after a power-up, so it is not acted on until
+    // it has come back down -- and an unplugged sensor starts over.
+    sgp_plugged = sht_plugged = true;
+    air::begin();
+    nox_reads = 8;
+    run_air(50 * 60);
+    assert(air::nox_index() == 8 && !air::nox_settled());
+    nox_reads = 1;
+    run_air(1);
+    assert(air::nox_settled());
+    sgp_plugged = false;
+    run_air(30);
+    assert(!air::nox_settled());
+    sgp_plugged = true;
+    run_air(10 * 60);
+    assert(air::nox_index() == 1 && !air::nox_settled());
+  } else if (test == "one-second") {
+    // What the minute log records: the second itself, blank when there is none.
+    air::begin();
+    run_air(1);
+    assert(std::isnan(air::latest().temp_c) && std::isnan(air::latest().voc));
+    sgp_plugged = sht_plugged = true;
+    run_air(100);
+    sht_temp_c = 30;
+    run_air(1);
+    const air::Reading now = air::latest();
+    assert(now.temp_c == 30 && air::temp_c() < 21);
+    assert(now.voc == 120 && now.nox == 1 && now.voc_raw == 30000 && now.nox_raw == 15000);
+    assert(!air::tick());  // a second is reported once
   } else if (test == "meter-survives-release") {
     // A local build with a login runs once, then a release build with none.
     build_ha_url = "http://ha.example:8124";

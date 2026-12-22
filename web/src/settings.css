@@ -67,7 +67,7 @@
    it wraps instead: "1.14.23 · ota_0 ·" over a lone "confirmed" read as two
    values. Desk-only: the phone layout already stacks every row its own way. */
 @media(min-width:901px){
-.grow[data-kind=provision],.grow[data-kind=ota],.grow[data-kind=panel],.grow[data-kind=update],
+.grow[data-kind=provision],.grow[data-kind=ota],.grow[data-kind=panel],.grow[data-kind=archive],.grow[data-kind=update],
 .grow[data-kind=actions]{flex-direction:column;align-items:stretch;gap:12px}
 .rtx{white-space:nowrap}
 .grow .provgrid{max-width:none}
@@ -133,3 +133,11 @@
 .updinstall{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
 #updmsg{font:500 11.5px var(--mono);color:var(--dim)}
 #upd_go:disabled{opacity:.5;cursor:progress}
+
+/* Older data: what it is, which one, and the button, one line per kind. */
+.arch{display:grid;grid-template-columns:max-content minmax(0,190px) max-content;gap:8px 12px;align-items:center}
+.arch .fld{width:100%;box-sizing:border-box;color-scheme:dark}
+.archl{font-size:12.5px;color:var(--mut)}
+#archmsg{grid-column:1/-1;font:500 11.5px var(--mono);color:var(--dim);min-height:1em}
+.arch .updbtn:disabled{opacity:.5;cursor:progress}
+@media(max-width:900px){.arch{width:100%;grid-template-columns:max-content minmax(0,1fr) max-content}}

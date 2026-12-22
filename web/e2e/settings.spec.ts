@@ -123,7 +123,7 @@ test('the gas boost controls reach the controller with their own keys', async ({
   await row.locator('button.tgl').click(); // leave it as found
   // ...and so do both steppers. Without this the mock accepts anything and the
   // unit tests never click, so a typo'd key would 200 its way to production.
-  const trig = page.locator('#groups .grow', { hasText: 'Gas boost · trigger' });
+  const trig = page.locator('#groups .grow', { hasText: 'Gas boost · bad air trigger' });
   await trig.locator('button').last().click();
   await expect.poll(() => posts.some((r) => new URLSearchParams(r.postData() ?? '').has('gasvoc'))).toBe(true);
   const spd = page.locator('#groups .grow', { hasText: 'Gas boost · speed' });
@@ -403,4 +403,50 @@ test('every settings control is at least 44 px tall', async ({ page }) => {
   });
   expect(small, `controls under 44 px: ${small.join(', ')}`).toEqual([]);
   expect(await page.locator('#groups .acts button').count()).toBeGreaterThan(0);
+});
+
+test('the exhaust trigger reaches the controller with its own key', async ({ page }) => {
+  await openSettings(page);
+  const posts = recordRequests(page, /\/api\/config/);
+  const row = page.locator('#groups .grow', { hasText: 'Gas boost · exhaust trigger' });
+  await expect(row.locator('.stp span')).toHaveText('5');
+  await row.locator('button').last().click();
+  await expect.poll(() => posts.map((r) => r.postData())).toEqual(['gasnox=6']);
+  await expect(row.locator('.stp span')).toHaveText('6');
+  await row.locator('button').first().click(); // leave it as found
+  await expect(row.locator('.stp span')).toHaveText('5');
+});
+
+test('older data downloads each kind of file off the card', async ({ page }) => {
+  await openSettings(page);
+  const row = page.locator('#groups .grow[data-kind=archive]');
+  await expect(row.locator('#arch_log option')).toHaveCount(5); // the card has answered
+  const files: [string, string, RegExp][] = [
+    ['download one minute', '/minute.csv?day=', /^garage-fan-\d{8}\.csv$/],
+    ['download five minutes', '/month.csv?month=', /^garage-fan-\d{6}\.csv$/],
+    ['download event log', '/events.log', /^garage-fan-log-\d{8}\.txt$/],
+  ];
+  for (const [button, url, name] of files) {
+    const asked = page.waitForRequest((r) => r.url().includes(url));
+    const saved = page.waitForEvent('download');
+    await row.getByRole('button', { name: button }).click();
+    await asked;
+    expect((await saved).suggestedFilename()).toMatch(name);
+    await expect(row.locator('#archmsg')).toContainText('KB');
+  }
+  // An archived log is a different file from the current one.
+  await row.locator('#arch_log').selectOption('old');
+  const old = page.waitForRequest((r) => r.url().endsWith('/events.log?part=old'));
+  await row.getByRole('button', { name: 'download event log' }).click();
+  await old;
+});
+
+test('a day the card does not have is said, not saved', async ({ page }) => {
+  await openSettings(page);
+  const row = page.locator('#groups .grow[data-kind=archive]');
+  await row.locator('#arch_day').fill('2020-01-01');
+  await row.getByRole('button', { name: 'download one minute' }).click();
+  await expect(row.locator('#archmsg')).toHaveText(
+    'could not download it: no one-minute readings for that day',
+  );
 });

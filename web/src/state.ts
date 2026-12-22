@@ -122,7 +122,7 @@ export const STATUS_BITS = [
   bit('PLUG', 'MEASURED DRAW',
     'What the Tapo watt meter on the fan’s supply actually measures, polled out of Home Assistant by the controller. This is the fan link’s only feedback — the control wire has no tach — so a draw that disagrees with the commanded speed is the one signal that catches a fan not obeying. Set it up in Settings › Network › Connection.'),
   bit('GAS', 'GAS BOOST',
-    'Bad air overrides a resting thermostat: while the SGP41’s VOC index is above the trigger, auto mode holds at least the boost speed — a car started in the garage spins the fan up even when the temperature says rest. Trigger, speed and the on/off switch live in Settings › Auto mode.'),
+    'Bad air overrides a resting thermostat: while either SGP41 index is above its trigger, auto mode holds at least the boost speed. NOx catches a car started in the garage, VOC catches paint, solvents and stale air. NOx reads “warming up” for the first 45 minutes or so after a restart, while the sensor settles. Triggers, speed and the on/off switch live in Settings › Auto mode.'),
   bit('FW', 'RUNNING FIRMWARE',
     'The image this controller is currently executing. The header carries it too on a wide screen; on a phone it lives here, beside the slot it booted from. Settings › Update compares it against the latest published release and can flash a new one over the air.'),
   bit('UPTIME', 'TIME SINCE BOOT',

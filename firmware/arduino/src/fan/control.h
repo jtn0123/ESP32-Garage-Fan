@@ -65,13 +65,6 @@ int auto_min();
 float engage_f();
 float release_f();
 
-/** Gas boost: VOC index >= gas_voc_on() forces at least gas_speed() in auto. */
-bool gas_boost_on();
-int gas_speed();
-int gas_voc_on();
-/** True while the VOC latch is holding the floor (for the console pill). */
-bool gas_active();
-
 /**
  * Absolute limits on auto mode, deg F, each with its own switch so a winter
  * setup is never locked in. Low limit: at or below it, auto rests whatever the
@@ -85,6 +78,12 @@ float start_f();
 const char* limit();
 
 /**
+ * Why the fan is at this speed, in one word: "hand", "vent", "rest", "floor",
+ * "start", "voc", "nox", "hold" (a reading is missing), "raw" or "fault".
+ */
+const char* why();
+
+/**
  * Winter mode: auto with both limits on, from one button. On remembers the
  * setup it replaces; off puts that back, except that a fan taken over by hand
  * meanwhile keeps the speed it was given. False = the PWM output refused the
@@ -94,9 +93,6 @@ bool winter_on();
 bool set_winter(bool on);
 
 void set_auto(bool on);
-void set_gas_boost(bool on);
-void set_gas_speed(int v);
-void set_gas_voc_on(int v);
 void set_auto_max(int v);
 void set_auto_min(int v);
 void set_engage_f(float v);

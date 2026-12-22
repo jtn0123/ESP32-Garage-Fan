@@ -42,6 +42,7 @@
 #include "sensors/climate.h"
 #include "storage/bootlog.h"
 #include "storage/history.h"
+#include "storage/minute_log.h"
 #include "storage/sdcard.h"
 #include "system/coredump.h"
 #include "system/crashlog.h"
@@ -119,6 +120,25 @@ static void sample_climate() {
     eventlog::log("slow", "sample %lums batt=%lu bme=%lu sd=%lu", (unsigned long)total,
                   (unsigned long)(t_batt - t0), (unsigned long)(t_bme - t_batt),
                   (unsigned long)(t_sd - t_bme));
+}
+
+// One second of the long-term record: the raw readings, not the smoothed ones
+// the thermostat uses, so a minute's lowest and highest are what really came in.
+static void record_second() {
+  const air::Reading now = air::latest();
+  minute_row::Second s;
+  s.temp_c = now.temp_c;
+  s.rh = now.rh;
+  s.voc = now.voc;
+  s.nox = now.nox;
+  s.voc_raw = now.voc_raw;
+  s.nox_raw = now.nox_raw;
+  s.watts = (plug::age_s() >= 0 && plug::age_s() < 60) ? plug::watts() : NAN;
+  const float oc = climate::outside_c_fresh();
+  s.outside_f = isnan(oc) ? NAN : oc * 9 / 5 + 32;
+  s.speed = fan::speed();
+  s.why = fan::why();
+  minute_log::add(s);
 }
 
 void setup() {
@@ -199,7 +219,8 @@ void setup() {
 }
 
 void loop() {
-  air::tick();  // 1 Hz SGP41 cadence, self rate-limited; ~10 ms when it runs
+  if (air::tick())  // 1 Hz SGP41 cadence, self rate-limited; ~10 ms when it runs
+    record_second();
   if (wifi_link::connected() && !g_services_up) {
     g_services_up = true;
     // Mount the card before the web server takes clients: sdcard.h explains

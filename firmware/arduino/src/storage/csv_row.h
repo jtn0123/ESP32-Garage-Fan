@@ -18,6 +18,12 @@
 
 namespace storage {
 
+/** The column names, once: the month files do not carry them, so every route
+ *  that sends one writes this line first. */
+// clang-format off
+inline constexpr const char* kCsvHeader = "epoch,temp_c,rh,hpa,outside_f,speed,batt_v,chg,watts,voc_raw,nox_raw,voc,nox,flips,w_min,w_max\n";  // NOLINT(whitespace/line_length)
+// clang-format on
+
 /** One decoded sample. NAN / -1 mean "the row did not record this". */
 struct CsvRow {
   long epoch = 0;
