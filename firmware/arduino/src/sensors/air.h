@@ -3,10 +3,13 @@
 // of the GARAGE, not of the board's own heat: an SHT41 (temperature/humidity,
 // 0x44) and an SGP41 (MOX VOC/NOx, 0x59), added 2026-08-13.
 //
-// The SHT41 exists to retire the BME280 self-heating offsets: it hangs far
-// enough from the board that its reading needs no correction, so when it is
-// present climate:: uses it raw and the T-OFFSET knobs only matter for the
-// BME280 fallback. The BME280 stays for pressure either way.
+// The SHT41 is the ONLY thermometer: it hangs far enough from the board that
+// its reading needs no correction. The BME280 is a barometer and nothing else,
+// so with the SHT41 missing there is no garage temperature and auto holds.
+//
+// Either sensor may drop off its cable and come back. Ten missed reads mark it
+// absent, and it is then looked for once a minute (sensors/presence.h) -- a
+// loose plug used to cost the reading until the next reboot.
 //
 // The SGP41 is sampled at 1 Hz -- Sensirion's gas-index algorithm is
 // specified at that cadence -- with the first 10 s spent in its conditioning
@@ -21,9 +24,9 @@ namespace air {
  *  is up. Absent hardware is a supported configuration, not an error. */
 void begin();
 
-/** 1 Hz worker: SGP41 conditioning, then raw measurement into the two gas
- *  index algorithms, with SHT41 compensation when available. Rate-limits
- *  itself; call from the loop. */
+/** 1 Hz worker: retries for a missing sensor, SGP41 conditioning, then raw measurement into the two
+ * gas index algorithms, with SHT41 compensation when available. Rate-limits itself; call from the
+ * loop. */
 void tick();
 
 bool sht_ok();
