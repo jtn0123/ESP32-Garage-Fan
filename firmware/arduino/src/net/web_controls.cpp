@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "config.h"
+#include "fan/auto_logic.h"
 #include "fan/control.h"
 #include "fan/gas_boost.h"
 #include "net/web_gate.h"
@@ -37,7 +38,7 @@ static void handle_config() {
     void (*set)(int);
   };
   const IntField ints[] = {{"gasspd", 1, 12, gas_boost::set_speed},
-                           {"gasvoc", 100, 500, gas_boost::set_voc_on},
+                           {"gasvoc", kGasTriggerMin, 500, gas_boost::set_voc_on},
                            {"gasnox", 3, 100, gas_boost::set_nox_on},
                            {"max", 1, 12, fan::set_auto_max},
                            {"min", 0, 12, fan::set_auto_min}};

@@ -46,13 +46,15 @@ void restore(Preferences* prefs) {
   g_on = prefs->getBool("gason", kFanGasDefaults.enabled);
   g_speed = prefs->getInt("gasspd", kFanGasDefaults.boost_speed);
   g_voc_on = prefs->getInt("gasvoc", kFanGasDefaults.on_index);
+  if (g_voc_on < kGasTriggerMin)  // saved before there was a minimum
+    g_voc_on = kGasTriggerMin;
   g_nox_on = prefs->getInt("gasnox", kFanNoxDefaults.on_index);
 }
 
 int tick() {
   FanGasCfg voc = kFanGasDefaults;
   voc.on_index = g_voc_on;
-  voc.off_index = g_voc_on - kGasReleaseGap > 0 ? g_voc_on - kGasReleaseGap : 1;
+  voc.off_index = g_voc_on - kGasReleaseGap;
   FanGasCfg nox = kFanNoxDefaults;
   nox.on_index = g_nox_on;
   // -1 reads as "no sensor" to the latch: until the index has settled after a

@@ -399,7 +399,7 @@ class H(BaseHTTPRequestHandler):
         "max": (1, 12),
         "min": (0, 12),
         "gasspd": (1, 12),
-        "gasvoc": (100, 500),
+        "gasvoc": (200, 500),
         "gasnox": (3, 100),
         "ckwh": (0.01, 2.0),
         "onf": (0.5, 20.0),

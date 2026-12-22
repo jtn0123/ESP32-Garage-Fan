@@ -192,6 +192,11 @@ struct FanGasCfg {
 // reach 150. Fewer, deeper cycles is the trade.
 inline constexpr int kGasReleaseGap = 100;
 
+// The lowest trigger that can be set. The index drifts around 100, its own
+// average, so a release point below that may never come and the fan would run
+// on for good.
+inline constexpr int kGasTriggerMin = 100 + kGasReleaseGap;
+
 // 250 engage / 150 release: comfortably past normal drift (the index recenters
 // on 100), and far enough apart that the fan reaches the release point by
 // cleaning the air rather than by passing through it.

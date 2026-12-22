@@ -593,7 +593,7 @@ def test_an_accepted_update_reboots_onto_the_knobbed_version(mock: subprocess.Po
     assert get_json("/api/state")["fw"] == before["fw"], "the fw knob must restore it"
 
 
-@pytest.mark.parametrize("bad", ["onf=nan", "onf=2junk", "auto=2", "gasvoc=99", "ckwh=inf"])
+@pytest.mark.parametrize("bad", ["onf=nan", "onf=2junk", "auto=2", "gasvoc=199", "ckwh=inf"])
 def test_invalid_config_does_not_apply_earlier_fields(
     mock: subprocess.Popen[bytes], bad: str
 ) -> None:

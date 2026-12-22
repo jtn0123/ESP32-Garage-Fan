@@ -417,6 +417,24 @@ test('the exhaust trigger reaches the controller with its own key', async ({ pag
   await expect(row.locator('.stp span')).toHaveText('5');
 });
 
+test('the bad air trigger stops at 200, where the fan can still switch off', async ({ page }) => {
+  await page.request.post('/api/config', { form: { gasvoc: '225' } }); // other tests move it
+  await openSettings(page);
+  const row = page.locator('#groups .grow', { hasText: 'Gas boost · bad air trigger' });
+  const value = row.locator('.stp span');
+  await expect(value).toHaveText('225');
+  for (const next of ['200', '200']) {
+    const answered = page.waitForResponse(/\/api\/config/);
+    await row.locator('button').first().click();
+    expect((await answered).status()).toBe(200);
+    await expect(value).toHaveText(next);
+  }
+  for (const next of ['225', '250']) {
+    await row.locator('button').last().click(); // leave it as found
+    await expect(value).toHaveText(next);
+  }
+});
+
 test('older data downloads each kind of file off the card', async ({ page }) => {
   await openSettings(page);
   const row = page.locator('#groups .grow[data-kind=archive]');

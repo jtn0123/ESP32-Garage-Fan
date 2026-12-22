@@ -100,9 +100,9 @@ export function autoGroups(d: SettingsDeps): Group[] {
         ),
         step(
           'Gas boost · bad air trigger',
-          'VOC index that engages the boost: paint, solvents, stale air. 100 is this sensor’s own 24 h average, so 250 means "clearly worse than normal for this garage". Releases 100 points below the trigger.',
+          'VOC index that engages the boost: paint, solvents, stale air. 100 is this sensor’s own 24 h average, so 250 means "clearly worse than normal for this garage". Releases 100 points below the trigger, so it cannot go under 200: the fan might never stop.',
           `${s.gas_voc}`,
-          () => set(`gasvoc=${Math.max(100, s.gas_voc - 25)}`),
+          () => set(`gasvoc=${Math.max(200, s.gas_voc - 25)}`),
           () => set(`gasvoc=${Math.min(500, s.gas_voc + 25)}`),
         ),
         step(

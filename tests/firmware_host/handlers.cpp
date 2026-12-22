@@ -201,6 +201,12 @@ int main(int argc, char** argv) {
     assert(gas_boost::speed() == 7 && !gas_boost::on());
     for (const char* bad : {"2", "101", "5junk", ""})
       assert(config("gasnox", bad) == 400 && gas_boost::nox_on() == 8);
+    // Below 200 the release point falls under the index's own average.
+    assert(config("gasvoc", "199") == 400 && gas_boost::voc_on() == 300);
+    assert(config("gasvoc", "200") == 200 && gas_boost::voc_on() == 200);
+    prefs.putInt("gasvoc", 125);  // saved by an older version
+    fan::restore(&prefs);
+    assert(gas_boost::voc_on() == 200);
   } else if (test == "exhaust") {
     // A cold morning: the garage sits at the low limit and the car starts.
     climate::garage_c = 17;

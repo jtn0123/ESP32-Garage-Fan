@@ -31,9 +31,9 @@ cable into a computer: the fan drives 5 V out on VBUS.
   temperatures say, winter limits included, for at least 15 minutes and until
   the air clears. Two triggers, each with its own setting under Settings → Auto
   mode: **exhaust** (NOx index 5; clean air reads 1) and **bad air** (VOC index
-  250; 100 is this garage's own average). The exhaust trigger starts watching
-  about 45 minutes after a restart, because the sensor's NOx reading climbs past
-  5 by itself while it settles
+  250, never below 200; 100 is this garage's own average). The exhaust trigger
+  starts watching about 45 minutes after a restart, because the sensor's NOx
+  reading climbs past 5 by itself while it settles
 - **Records kept for good** on the microSD card, under Settings → Device →
   Older data: one row per minute with the average, lowest and highest of every
   reading and why the fan was running (one file per day, about 50 MB a year);
