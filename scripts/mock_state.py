@@ -29,6 +29,7 @@ STATE: Json = {
     "floor_f": 64.0,
     "start_on": False,
     "start_f": 74.0,
+    "winter": False,
     "limit": None,
     "outside_f": 73.2,
     "fw": "1.14.23",

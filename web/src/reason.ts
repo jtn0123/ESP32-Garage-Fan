@@ -60,7 +60,8 @@ export function liveReason(s: DeviceState, garage: number | null): string {
     return 'No outdoor reading yet — auto holds the last speed rather than guessing. The fan fetches the outside temperature from open-meteo every 10 minutes.';
   }
   if (!s.auto) {
-    return `Auto is off — the fan is at ${speedWord(s.speed)} because you set it by hand. Turn auto back on to let the differential drive it again.`;
+    const winter = s.winter ? ' Winter mode is waiting: its limits only work in auto.' : '';
+    return `Auto is off — the fan is at ${speedWord(s.speed)} because you set it by hand. Turn auto back on to let the differential drive it again.${winter}`;
   }
   const delta = garage - s.outside_f;
   if (s.limit === 'start') {

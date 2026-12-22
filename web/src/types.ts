@@ -39,6 +39,11 @@ export interface DeviceState {
   start_on: boolean;
   start_f: number;
   /**
+   * Winter mode (fan/control.h::set_winter): auto with both limits on, from
+   * one button. Stays true while the fan is held by hand, when `auto` is false.
+   */
+  winter: boolean;
+  /**
    * Which limit is overriding the differential right now (the latest 30 s
    * auto tick), or null when the differential is deciding -- or auto is off.
    */

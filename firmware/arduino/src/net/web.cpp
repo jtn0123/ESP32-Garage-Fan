@@ -129,17 +129,19 @@ void state_json(char* out, size_t cap) {
   snprintf(out, cap,
            "{" WK_SPEED "%d," WK_AUTO "%s," WK_AUTO_MAX "%d," WK_AUTO_MIN "%d," WK_ON_F
            "%.1f," WK_OFF_F "%.1f," WK_FLOOR_ON "%s," WK_FLOOR_F "%.1f," WK_START_ON
-           "%s," WK_START_F "%.1f," WK_LIMIT "%s," WK_OUTSIDE_F "%s," WK_FW "\"%s\"," WK_SLOT
-           "\"%s\"," WK_CONFIRMED "%s," WK_UNHEALTHY_BOOTS "%lu," WK_SENSOR "%s," WK_LAST_RESET
-           "\"%s\"," WK_BOOTS "%lu," WK_PREV_DEATH "\"%s\"," WK_SD_Q "%s," WK_SD_TOTAL_MB
-           "%lu," WK_SD_USED_MB "%lu," WK_SD_FREE_MB "%lu," WK_BATT "%s," WK_RSSI "%d," WK_DROPS
-           "%lu," WK_MQTT "%s," WK_UPTIME_S "%lu," WK_IP "\"%s\"," WK_PLUG_ON "%s," WK_PLUG
-           "%s," WK_GAS_ON "%s," WK_GAS_SPD "%d," WK_GAS_VOC "%d," WK_GAS_ACTIVE "%s," WK_WH_TODAY
-           "%.1f," WK_COST_KWH "%.3f," WK_ACTUATOR_FAULT "%s}",
+           "%s," WK_START_F "%.1f," WK_WINTER "%s," WK_LIMIT "%s," WK_OUTSIDE_F "%s," WK_FW
+           "\"%s\"," WK_SLOT "\"%s\"," WK_CONFIRMED "%s," WK_UNHEALTHY_BOOTS "%lu," WK_SENSOR
+           "%s," WK_LAST_RESET "\"%s\"," WK_BOOTS "%lu," WK_PREV_DEATH "\"%s\"," WK_SD_Q
+           "%s," WK_SD_TOTAL_MB "%lu," WK_SD_USED_MB "%lu," WK_SD_FREE_MB "%lu," WK_BATT
+           "%s," WK_RSSI "%d," WK_DROPS "%lu," WK_MQTT "%s," WK_UPTIME_S "%lu," WK_IP
+           "\"%s\"," WK_PLUG_ON "%s," WK_PLUG "%s," WK_GAS_ON "%s," WK_GAS_SPD "%d," WK_GAS_VOC
+           "%d," WK_GAS_ACTIVE "%s," WK_WH_TODAY "%.1f," WK_COST_KWH "%.3f," WK_ACTUATOR_FAULT
+           "%s}",
            fan::speed(), fan::auto_on() ? "true" : "false", fan::auto_max(), fan::auto_min(),
            fan::engage_f(), fan::release_f(), fan::floor_on() ? "true" : "false", fan::floor_f(),
-           fan::start_on() ? "true" : "false", fan::start_f(), limit, outside, kFwVersion,
-           run ? run->label : "?", ota_rollback_image_confirmed() ? "true" : "false",
+           fan::start_on() ? "true" : "false", fan::start_f(), fan::winter_on() ? "true" : "false",
+           limit, outside, kFwVersion, run ? run->label : "?",
+           ota_rollback_image_confirmed() ? "true" : "false",
            (unsigned long)ota_rollback_unhealthy_boots(), climate::ok() ? "true" : "false",
            crashlog::last_death(), (unsigned long)crashlog::boots(), crashlog::prev_death(),
            sdcard::quarantined() ? "true" : "false", (unsigned long)sdcard::total_mb(),

@@ -361,6 +361,7 @@ class H(BaseHTTPRequestHandler):
         "floorf": ("floor_f", float),
         "starton": ("start_on", int),
         "startf": ("start_f", float),
+        "winter": ("winter", int),
     }
 
     # The ranges handle_config() enforces. Without these the mock happily
@@ -380,10 +381,29 @@ class H(BaseHTTPRequestHandler):
         "floorf": (32.0, 100.0),
         "starton": (0, 1),
         "startf": (32.0, 120.0),
+        "winter": (0, 1),
     }
 
     # The on/off arguments: 0/1 on the wire, booleans in the state.
-    CONFIG_SWITCHES = ("auto", "gason", "flooron", "starton")
+    CONFIG_SWITCHES = ("auto", "gason", "flooron", "starton", "winter")
+
+    # What fan::set_winter() remembers: the setup the button replaced.
+    BEFORE_WINTER: dict[str, object] = {}
+
+    def _winter(self, on: bool) -> None:
+        """fan::set_winter(): on swaps in auto with both limits, off undoes it."""
+        if on == STATE["winter"]:
+            return
+        if on:
+            keep = ("auto", "floor_on", "start_on", "speed")
+            self.BEFORE_WINTER.update({k: STATE[k] for k in keep})
+            STATE.update(winter=True, auto=True, floor_on=True, start_on=True)
+            return
+        before = self.BEFORE_WINTER
+        # Auto already off: the fan was taken over by hand since, so leave it.
+        if STATE["auto"] and not before["auto"]:
+            STATE.update(auto=False, speed=before["speed"])
+        STATE.update(winter=False, floor_on=before["floor_on"], start_on=before["start_on"])
 
     def _config(self, query: Query) -> None:
         updates: dict[str, object] = {}
@@ -403,7 +423,12 @@ class H(BaseHTTPRequestHandler):
                 if not (lo <= value <= hi):
                     return self._json(400, {"error": f"bad {arg}"})
             updates[key] = bool(value) if arg in self.CONFIG_SWITCHES else value
+        if "winter" in updates:
+            self._winter(bool(updates.pop("winter")))
         STATE.update(updates)
+        # Winter mode promises both limits, so losing either one ends it.
+        if not (STATE["floor_on"] and STATE["start_on"]):
+            STATE["winter"] = False
         STATE["uptime_s"] += 1
         return self._json(200, STATE)
 

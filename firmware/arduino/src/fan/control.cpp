@@ -9,6 +9,7 @@
 
 #include "config.h"
 #include "fan/auto_logic.h"
+#include "fan/winter.h"
 #include "soc/gpio_periph.h"
 #include "system/eventlog.h"
 #include "sensors/air.h"
@@ -38,6 +39,7 @@ bool g_floor_on = false;
 float g_floor_f = 64.0f;
 bool g_start_on = false;
 float g_start_f = 74.0f;
+Winter g_winter;                     // the mode, and the setup it replaced
 FanLimit g_limit = FanLimit::kNone;  // what the last tick reported, for the console
 
 // Minimum-run dwell (auto_logic.h owns the why and the 15-min sizing): once
@@ -102,6 +104,22 @@ bool set_wave(uint16_t high_us) {
   return true;
 }
 
+void save_winter() {
+  if (g_prefs)
+    g_prefs->putInt("winter", winter_pack(g_winter));
+}
+
+// A limit was switched off by hand. Winter mode without both limits would be a
+// button claiming a protection that is not there, so the mode ends; everything
+// else stays as it is.
+void end_winter_by_hand() {
+  if (!g_winter.on)
+    return;
+  g_winter = Winter{};
+  save_winter();
+  eventlog::log("winter", "off: a limit was switched off");
+}
+
 }  // namespace
 
 void set_notify(Notify cb) { g_notify = cb; }
@@ -122,6 +140,11 @@ void restore(Preferences* prefs) {
     g_floor_f = prefs->getFloat("floorf", 64.0f);
     g_start_on = prefs->getBool("starton", false);
     g_start_f = prefs->getFloat("startf", 74.0f);
+    // The mode is written before the switches it sets, so a power cut between
+    // the two is finished here.
+    g_winter = winter_unpack(prefs->getInt("winter", 0));
+    if (g_winter.on)
+      g_floor_on = g_start_on = true;
     const int saved = prefs->getInt("speed", 0);
     if (saved > 0 && saved <= 12) {
       g_speed = saved;
@@ -280,6 +303,7 @@ bool floor_on() { return g_floor_on; }
 float floor_f() { return g_floor_f; }
 bool start_on() { return g_start_on; }
 float start_f() { return g_start_f; }
+bool winter_on() { return g_winter.on; }
 // Manual mode has no thermostat, so nothing is being overridden.
 const char* limit() { return g_auto_on ? fan_limit_name(g_limit) : nullptr; }
 int auto_max() { return g_auto_max; }
@@ -348,6 +372,8 @@ void set_floor_on(bool on) {
   g_limit = FanLimit::kNone;
   if (g_prefs)
     g_prefs->putBool("flooron", on);
+  if (!on)
+    end_winter_by_hand();
 }
 
 void set_floor_f(float v) {
@@ -362,6 +388,8 @@ void set_start_on(bool on) {
   g_limit = FanLimit::kNone;
   if (g_prefs)
     g_prefs->putBool("starton", on);
+  if (!on)
+    end_winter_by_hand();
 }
 
 void set_start_f(float v) {
@@ -369,6 +397,43 @@ void set_start_f(float v) {
   g_limit = FanLimit::kNone;
   if (g_prefs)
     g_prefs->putFloat("startf", v);
+}
+
+bool set_winter(bool on) {
+  if (on == g_winter.on)
+    return true;
+  if (on) {
+    g_winter.on = true;
+    g_winter.auto_on = g_auto_on;
+    g_winter.floor_on = g_floor_on;
+    g_winter.start_on = g_start_on;
+    g_winter.speed = g_speed;
+    save_winter();
+    set_floor_on(true);
+    set_start_on(true);
+    // Start from rest. The start point never stops a run already under way, so
+    // a latch left high would vent the garage from here to the low limit.
+    g_auto_high = false;
+    g_auto_run_ticks = 0;
+    set_auto(true);
+    eventlog::log("winter", "on: %.1f-%.1fF", static_cast<double>(g_floor_f),
+                  static_cast<double>(g_start_f));
+    tick_auto();  // answer now, not at the next 30 s tick
+    return true;
+  }
+  const Winter before = g_winter;
+  // Auto already off means someone took the fan by hand since: leave it.
+  if (g_auto_on && !before.auto_on) {
+    if (!apply(before.speed, "winter", false))
+      return false;
+    set_auto(false);
+  }
+  g_winter = Winter{};  // first, so the switches below do not "end" it again
+  set_floor_on(before.floor_on);
+  set_start_on(before.start_on);
+  save_winter();
+  eventlog::log("winter", "off: auto=%d speed=%d", g_auto_on, g_speed);
+  return true;
 }
 
 void enforce_hysteresis_gap() {

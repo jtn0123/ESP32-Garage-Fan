@@ -61,7 +61,7 @@ static void handle_config() {
   constexpr size_t kInts = sizeof(ints) / sizeof(ints[0]);
   constexpr size_t kReals = sizeof(reals) / sizeof(reals[0]);
   constexpr size_t kBools = sizeof(bools) / sizeof(bools[0]);
-  long iv[kInts] = {}, bv[kBools] = {};
+  long iv[kInts] = {}, bv[kBools] = {}, winter = 0;
   float rv[kReals] = {};
   // Validate every supplied field before any setter can persist a change.
   for (size_t i = 0; i < kInts; ++i) {
@@ -88,6 +88,11 @@ static void handle_config() {
       return;
     }
   }
+  if (g_http->hasArg("winter") &&
+      !numeric_arg::integer(g_http->arg("winter").c_str(), 0, 1, &winter)) {
+    bad_argument("winter");
+    return;
+  }
   if (g_http->hasArg("newtoken")) {
     if (!web_gate::guard_token(*g_http, g_token))
       return;
@@ -101,6 +106,12 @@ static void handle_config() {
       return;
     }
     snprintf(g_token, g_token_cap, "%s", next.c_str());
+  }
+  // Before the switches it drives, and apart from them because it can fail:
+  // leaving winter mode may have to put a speed back on the wire.
+  if (g_http->hasArg("winter") && !fan::set_winter(winter != 0)) {
+    g_http->send(503, "application/json", "{\"error\":\"PWM command failed\"}");
+    return;
   }
   for (size_t i = 0; i < kBools; ++i)
     if (g_http->hasArg(bools[i].name))

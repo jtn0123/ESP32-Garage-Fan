@@ -114,6 +114,11 @@ function toggleAuto(): void {
   void command(`switch auto ${on ? 'on' : 'off'}`, () => api.setConfig(`auto=${on ? 1 : 0}`));
 }
 
+function toggleWinter(): void {
+  const on = !view.state?.winter;
+  void command(`switch winter mode ${on ? 'on' : 'off'}`, () => api.setConfig(`winter=${on ? 1 : 0}`));
+}
+
 export function setSpeed(n: number): void {
   void command(n === 0 ? 'turn the fan off' : 'set speed', () => api.setSpeed(n));
 }
@@ -396,6 +401,7 @@ export async function boot(): Promise<void> {
     jumpToSection('UPDATE');
   };
   $('bauto').onclick = toggleAuto;
+  $('bwinter').onclick = toggleWinter;
   $('boff').onclick = () => setSpeed(0);
   const pwmCell = $('pwmcell');
   pwmCell.onmouseenter = () => setPreview(true);

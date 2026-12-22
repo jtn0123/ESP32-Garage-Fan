@@ -24,6 +24,14 @@ const base = (over: Partial<DeviceState>): DeviceState =>
     ...over,
   }) as DeviceState;
 
+describe('liveReason: winter mode held by hand', () => {
+  it('says the limits are not protecting the garage right now', () => {
+    const byHand = { auto: false, speed: 6 };
+    expect(liveReason(base({ ...byHand, winter: true }), 68)).toContain('its limits only work in auto');
+    expect(liveReason(base({ ...byHand, winter: false }), 68)).not.toContain('Winter');
+  });
+});
+
 describe('liveReason: the low limit', () => {
   it('says the limit, not the 34-degree gap, is why the fan is off', () => {
     const text = liveReason(base({ limit: 'floor' }), 63.8);

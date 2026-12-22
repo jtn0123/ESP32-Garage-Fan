@@ -10,12 +10,20 @@
 #include "net/web_controls.h"
 #include "net/web_provision.h"
 #include "fan/control.h"
+#include "sensors/climate.h"
 #include "system/odometer.h"
 static WebServer http;
 static int announces = 0;
 static void state() { http.send(200, "application/json", "{}"); }
 static void push() { ++announces; }
 static void notify(int, bool) { ++announces; }
+/** POST /api/config with one setting, the way the console sends it. */
+static int config(const char* name, const char* value) {
+  http.args.clear();
+  http.args[name] = value;
+  http.request("/api/config");
+  return http.status;
+}
 int main(int argc, char** argv) {
   assert(argc == 2);
   const std::string test = argv[1];
@@ -182,6 +190,90 @@ int main(int argc, char** argv) {
     // Manual mode has no thermostat, so it claims no limit.
     fan::set_auto(false);
     assert(fan::limit() == nullptr);
+  } else if (test == "winter-manual") {
+    // 68 F garage, cold yard, fan left running by hand: the button rests it,
+    // and pressing it again puts the hand-set speed back.
+    climate::garage_c = 20;
+    climate::yard_c = 0;
+    fan::apply(6, "http", true);
+    assert(config("winter", "1") == 200);
+    assert(fan::winter_on() && fan::auto_on() && fan::floor_on() && fan::start_on());
+    assert(fan::speed() == 5);  // answered now, not at the next tick
+    assert(std::strcmp(fan::limit(), "start") == 0);
+    for (int i = 0; i < 20; ++i)
+      fan::tick_auto();
+    assert(fan::speed() == 0);
+    assert(config("winter", "1") == 200);  // twice must not remember itself
+    assert(config("winter", "0") == 200);
+    assert(!fan::winter_on() && !fan::auto_on() && fan::speed() == 6);
+    assert(!fan::floor_on() && !fan::start_on());
+    for (const char* bad : {"2", "on", ""})
+      assert(config("winter", bad) == 400 && !fan::winter_on());
+  } else if (test == "winter-auto") {
+    // Auto was already venting at 68 F. The start point never stops a run
+    // under way, so winter mode has to begin a fresh one.
+    climate::garage_c = 20;
+    climate::yard_c = 0;
+    fan::set_auto(true);
+    for (int i = 0; i < 20; ++i)
+      fan::tick_auto();
+    assert(fan::speed() == fan::auto_max());
+    config("winter", "1");
+    for (int i = 0; i < 20; ++i)
+      fan::tick_auto();
+    assert(fan::speed() == 0);
+    // Warm afternoon: it vents from the start point down to the low limit.
+    climate::garage_c = 24;
+    for (int i = 0; i < 20; ++i)
+      fan::tick_auto();
+    assert(fan::speed() == fan::auto_max());
+    climate::garage_c = 17.7f;
+    for (int i = 0; i < 20; ++i)
+      fan::tick_auto();
+    assert(fan::speed() == 0 && std::strcmp(fan::limit(), "floor") == 0);
+    config("winter", "0");
+    assert(fan::auto_on() && !fan::floor_on() && !fan::start_on());
+  } else if (test == "winter-by-hand") {
+    // A speed chosen during winter mode outlives it.
+    fan::apply(6, "http", true);
+    config("winter", "1");
+    fan::apply(4, "http", true);
+    assert(fan::winter_on() && !fan::auto_on());
+    config("winter", "0");
+    assert(!fan::winter_on() && !fan::auto_on() && fan::speed() == 4);
+  } else if (test == "winter-limit-off") {
+    for (const char* limit : {"flooron", "starton"}) {
+      config("winter", "1");
+      assert(fan::winter_on());
+      config(limit, "0");
+      assert(!fan::winter_on() && fan::auto_on());
+      assert(fan::floor_on() != fan::start_on());  // the other one stays
+      fan::restore(&prefs);
+      assert(!fan::winter_on());
+    }
+  } else if (test == "winter-reboot") {
+    fan::apply(6, "http", true);
+    config("winter", "1");
+    // Power lost after the mode was stored and before its switches were.
+    prefs.putBool("flooron", false);
+    prefs.putBool("starton", false);
+    fan::restore(&prefs);
+    assert(fan::winter_on() && fan::floor_on() && fan::start_on());
+    config("winter", "0");
+    fan::restore(&prefs);
+    assert(!fan::winter_on() && !fan::floor_on() && !fan::start_on());
+    assert(fan::speed() == 6 && !fan::auto_on());
+  } else if (test == "winter-refused") {
+    // The output refuses the speed to go back to: winter mode stays whole.
+    fan::apply(6, "http", true);
+    climate::garage_c = 20;
+    climate::yard_c = 0;
+    config("winter", "1");
+    write_ok = false;
+    assert(config("winter", "0") == 503);
+    assert(fan::winter_on() && fan::auto_on() && fan::floor_on() && fan::start_on());
+    write_ok = true;
+    assert(config("winter", "0") == 200 && fan::speed() == 6 && !fan::winter_on());
   } else if (test == "numeric-raw") {
     for (const char* value : {"garbage", "10junk", "1.5", "101", ""}) {
       http.args["high_pct"] = value;

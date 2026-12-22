@@ -24,7 +24,9 @@ cable into a computer: the fan drives 5 V out on VBUS.
   rests the fan the moment the garage cools to it (restarting only 1.5 °F
   above it), and a **start point** below which auto leaves the garage alone.
   Each has its own switch; with both on (say 64 / 74 °F) the fan vents a warm
-  garage from 74 down to 64 and then stays off.
+  garage from 74 down to 64 and then stays off. The **Winter** button on the
+  main page switches on auto and both limits together (`/api/config?winter=1`)
+  and, pressed again, puts the previous setup back.
 - **Update check** — the console asks GitHub Releases whether a newer tag
   exists and links the `.bin`; the controller itself never talks to the
   internet, so there is no TLS stack on the device

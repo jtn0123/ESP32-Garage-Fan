@@ -107,6 +107,45 @@ test('"Fan off" stops the fan and reads as off, not as a speed', async ({ page }
     .toBeTruthy();
 });
 
+test('the winter button swaps in both limits, and puts the old setup back', async ({ page }) => {
+  // By hand at speed 6: what the button has to be able to return to.
+  await page.request.post('/api/config?winter=0');
+  await page.request.post('/api/config?auto=0');
+  await page.request.post('/api/set?speed=6');
+  await openConsole(page);
+  const posts = recordRequests(page, /\/api\/config/);
+  const winter = page.locator('#bwinter');
+  await expect(winter).toHaveText('Winter off');
+  await winter.click();
+  await expect(winter).toHaveText('Winter on');
+  await expect(winter).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#bauto')).toHaveText('Auto on');
+  const on = await (await page.request.get('/api/state')).json();
+  expect(on).toMatchObject({ winter: true, auto: true, floor_on: true, start_on: true });
+  await winter.click();
+  await expect(winter).toHaveText('Winter off');
+  await expect(page.locator('#bauto')).toHaveText('Auto off');
+  const off = await (await page.request.get('/api/state')).json();
+  expect(off).toMatchObject({ winter: false, auto: false, floor_on: false, start_on: false, speed: 6 });
+  await expect.poll(() => posts.map((r) => new URL(r.url()).searchParams.get('winter') ?? r.postData())).toHaveLength(2);
+  // As the neighbours on this mock expect to find it.
+  await page.request.post('/api/set?speed=9');
+  await page.request.post('/api/config?auto=1');
+});
+
+test('switching a limit off in Settings ends winter mode', async ({ page }) => {
+  await page.request.post('/api/config?winter=1');
+  await openConsole(page);
+  await expect(page.locator('#bwinter')).toHaveText('Winter on');
+  await page.locator('#nav').click();
+  const low = page.locator('#groups .grow', { hasText: 'Low limit' }).first().locator('button.tgl');
+  await low.click();
+  await expect(low).toHaveAttribute('aria-checked', 'false');
+  await page.locator('#nav').click();
+  await expect(page.locator('#bwinter')).toHaveText('Winter off');
+  await page.request.post('/api/config?starton=0&auto=1');
+});
+
 test('the auto pill toggles auto mode', async ({ page }) => {
   await openConsole(page);
   const posts = recordRequests(page, /\/api\/(set|config)/);
@@ -344,7 +383,7 @@ test('every touch control on the console screen is at least 44 px', async ({ pag
   await page.setViewportSize({ width: 320, height: 568 });
   await openConsole(page);
 
-  for (const sel of ['#nav', '#bauto', '#boff']) {
+  for (const sel of ['#nav', '#bauto', '#bwinter', '#boff']) {
     const hit = await hitBox(page, sel);
     expect(hit.h, `${sel} hit area is ${hit.h} px tall`).toBeGreaterThanOrEqual(44);
     expect(hit.w, `${sel} hit area is ${hit.w} px wide`).toBeGreaterThanOrEqual(44);

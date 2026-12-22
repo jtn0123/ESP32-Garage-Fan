@@ -17,7 +17,7 @@ import { fanHeadline, headlineLabel } from './headline.js';
 import { drawAll, paintChartTitle } from './history_view.js';
 import { paintPast } from './past.js';
 import { paintRail } from './rail.js';
-import { liveReason } from './reason.js';
+import { deg, liveReason } from './reason.js';
 import { paintBits } from './status_bits.js';
 import { drawScope, msPerDivision, type Waveform } from './pwm.js';
 import { ROW_IDS, sampleIndex, view, type RowKey } from './state.js';
@@ -375,6 +375,12 @@ export function paint(next?: DeviceState): void {
 
   $('bauto').className = `pill${s.auto ? ' on' : ''}`;
   $('bauto').textContent = s.auto ? 'Auto on' : 'Auto off';
+  $('bwinter').className = `pill${s.winter ? ' on' : ''}`;
+  $('bwinter').textContent = s.winter ? 'Winter on' : 'Winter off';
+  $('bwinter').setAttribute('aria-pressed', String(s.winter));
+  $('bwinter').title = s.winter
+    ? 'Put back the setup from before winter mode'
+    : `Auto, venting only from ${deg(s.start_f)} down to ${deg(s.floor_f)}`;
   $('boff').className = `pill${s.speed === 0 ? ' on' : ''}`;
   $('mAir').textContent = airflow(s.speed);
 

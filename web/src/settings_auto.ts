@@ -101,7 +101,7 @@ export function autoGroups(d: SettingsDeps): Group[] {
     {
       title: 'TEMPERATURE LIMITS',
       blurb:
-        'For winter. Auto vents whenever the garage is warmer than the yard, which in winter is nearly always, so on its own it would vent the garage down toward the outdoor temperature. These keep it inside a comfort band. Each has its own switch, and the temperatures are kept while switched off.',
+        'For winter. Auto vents whenever the garage is warmer than the yard, which in winter is nearly always, so on its own it would vent the garage down toward the outdoor temperature. These keep it inside a comfort band. The Winter button on the main page switches both on together with auto; switching either one off here ends winter mode. The temperatures are kept while switched off.',
       rows: [
         {
           kind: 'toggle',
