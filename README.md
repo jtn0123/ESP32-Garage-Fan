@@ -36,7 +36,9 @@ cable into a computer: the fan drives 5 V out on VBUS.
   can `POST` without a preflight. Requests with no `Origin` at all (curl, the
   deploy script) are allowed, so add `-X POST` and nothing else
 - **MQTT** — `garage/fan/set` / `garage/fan/state` / `garage/fan/availability`,
-  retained commands resume after power loss
+  retained. The fan keeps its own speed through a power cut or a broker outage
+  and writes it back over the retained command when it reconnects, so a command
+  left on the broker while the fan was away is dropped, not obeyed late
 - **OTA updates** — `POST /update with X-Fan-Token`, written to the inactive A/B
   slot; an image is confirmed only after it reaches the broker, and an
   unconfirmed image rolls back automatically after three failed boots
