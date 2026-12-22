@@ -129,8 +129,15 @@ body.offline #console,body.offline #settings{filter:saturate(.25)}
 #acts{display:flex;gap:10px;margin-top:18px;align-items:center;flex-wrap:wrap}
 .pill{font-size:13.5px;padding:11px 22px;min-height:44px;border-radius:999px;cursor:pointer;border:1px solid var(--pbd);background:transparent;color:var(--tx)}
 #bauto.on{background:var(--ok);border-color:var(--ok);color:#fff}
+#bwinter.on{background:var(--out);border-color:var(--out);color:#0b0e13}
 #boff{border-color:#3a2626;color:#e0a9a9}
 #boff.on{background:#7f1d1d;border-color:#7f1d1d;color:#fff}
+
+/* ---- a refused command ----
+   Always in the page and empty until needed: a live region that appears
+   together with its text is not reliably announced. Sticky and above #chead,
+   since the button that failed may be a screen below the top. */
+#cmdmsg:not(:empty){position:sticky;top:0;z-index:7;margin-bottom:14px;padding:10px 14px;border:1px solid #7f1d1d;border-radius:8px;background:#1d1114;color:#e0a9a9;font-size:13.5px}
 
 /* ---- plug disagreement ---- */
 #plugwarn{margin-top:14px;padding:10px 14px;border:1px solid #7f1d1d;border-radius:8px;background:rgba(127,29,29,.14);color:#e0a9a9;font-size:13.5px;max-width:660px;text-wrap:pretty}
@@ -388,6 +395,9 @@ body{padding:0 16px 32px}
    four things in this header, and hiding a two-item nav behind a menu button
    trades a reachable control for an extra tap. */
 @media(max-width:480px){
+  /* Three pills on one row at 320 px: a second row pushes the rail off the fold. */
+  #acts{gap:8px}
+  #acts .pill{padding-inline:13px;white-space:nowrap}
 #top{flex-wrap:wrap}
 /* One line again, and the 11 px it cost the fold goes back to the speed rail.
    What stays is what a phone needs at a glance: the device name, whether the

@@ -29,6 +29,7 @@ STATE: Json = {
     "floor_f": 64.0,
     "start_on": False,
     "start_f": 74.0,
+    "winter": False,
     "limit": None,
     "outside_f": 73.2,
     "fw": "1.14.23",
@@ -51,8 +52,9 @@ STATE: Json = {
     "uptime_s": 1837,
     "ip": "127.0.0.1",
     # The Tapo watt meter on the fan's supply, as net/plug reports it. The
-    # SCEN plug knob swaps in the disagreement case; "none" serves null, the
-    # no-meter build.
+    # SCEN plug knob swaps in the disagreement case; "none" serves null with
+    # plug_on false (no meter set up), "silent" null with it true.
+    "plug_on": True,
     "plug": {
         "w": 20.3, "v": 120.9, "age_s": 3, "verdict": 1, "cycling": False, "flips": 0,
         "expect_w": 20.3, "implied_spd": 9,
@@ -61,7 +63,10 @@ STATE: Json = {
     "gas_on": True,
     "gas_spd": 6,
     "gas_voc": 250,
-    "gas_active": False,
+    "gas_nox": 5,
+    # Both driven by the SCEN "gas" knob.
+    "gas_by": None,
+    "nox_ready": True,
     "wh_today": 412.5,
     "cost_kwh": 0.15,
 }
@@ -76,6 +81,7 @@ DEVICE: Json = {
     "mqtt_user": "fan",
     "lat": "",
     "lon": "",
+    "ha_url": "http://192.0.2.10:8123",  # NOSONAR - plain HTTP by design, net/ha_url.h
     "topic_set": "garage/fan/set",
     "period_us": 9934,
     "sample_s": STEP,
@@ -125,13 +131,17 @@ SCEN: Json = {
     # an /update "flashed" it; applying it writes STATE["fw"] directly.
     "fw": "1.14.23",
     # "ok" agree, "bad" sustained disagreement, "cycling" the fan switching
-    # itself on and off at a held speed (the 2026-08-20 night), "none" no
-    # meter at all
+    # itself on and off at a held speed (the 2026-08-20 night), "silent" a
+    # meter that was set up and never answers, "none" no meter at all
     "plug": "ok",
     # Which absolute limit the thermostat reports as in charge: "floor" (the
     # garage is at the low limit), "start" (warmer than the yard but under the
     # start point), or "none". Winter states; summer hardware never shows them.
     "limit": "none",
+    # The gas boost: "ready" watching both indices, "warming" the first 45
+    # minutes after a restart (exhaust not watched yet), "absent" no gas sensor
+    # answering, "voc" / "nox" boosting for bad air or for exhaust.
+    "gas": "ready",
 }
 
 
@@ -165,10 +175,11 @@ SCEN_SPEC: dict[str, ScenSpec] = {
     "flat_rh": bool,
     "down": bool,
     "panel_ready": bool,
-    "plug": ("choice", "ok", "bad", "cycling", "none"),
+    "plug": ("choice", "ok", "bad", "cycling", "silent", "none"),
     "ota_fw": ("version",),  # X.Y.Z or none
     "fw": ("version",),  # what the board reports; resets after an /update
     "limit": ("choice", "none", "floor", "start"),
+    "gas": ("choice", "ready", "warming", "absent", "voc", "nox"),
 }
 
 

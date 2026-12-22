@@ -38,6 +38,7 @@ INTERFACES = [
     "History",
     "BootMark",
     "Boots",
+    "Archive",
     "ApiError",
 ]
 

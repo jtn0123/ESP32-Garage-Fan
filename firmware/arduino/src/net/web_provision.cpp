@@ -20,17 +20,18 @@ void handle_provision() {
   // The wire arguments, in the order the form presents them. Mirrored by
   // PROVISION_KEYS in scripts/mock_device.py; tests/test_web_contract.py pins
   // the two lists to each other.
-  static const char* const kArgs[] = {"ssid",      "pass",      "mqtt_host", "mqtt_port",
-                                      "mqtt_user", "mqtt_pass", "lat",       "lon"};
+  static const char* const kArgs[] = {"ssid",      "pass", "mqtt_host", "mqtt_port", "mqtt_user",
+                                      "mqtt_pass", "lat",  "lon",       "ha_url",    "ha_token"};
+  constexpr size_t kCount = sizeof(kArgs) / sizeof(kArgs[0]);
   if (!web_gate::guard_origin(*g_http))
     return;
   if (!web_gate::guard_token(*g_http, g_token))
     return;
   // Keep String storage alive throughout validation and the single commit.
-  String values[8];
-  creds::Input fields[8];
+  String values[kCount];
+  creds::Input fields[kCount];
   size_t given = 0;
-  char applied[96] = "";
+  char applied[96] = "";  // every name at once is 73 characters
   size_t n = 0;
   for (const char* arg : kArgs) {
     if (!g_http->hasArg(arg))
@@ -38,7 +39,8 @@ void handle_provision() {
     values[given] = g_http->arg(arg);
     fields[given] = {arg, values[given].c_str()};
     ++given;
-    n += snprintf(applied + n, sizeof(applied) - n, n ? ",%s" : "%s", arg);
+    if (n < sizeof(applied))
+      n += snprintf(applied + n, sizeof(applied) - n, n ? ",%s" : "%s", arg);
   }
   if (given == 0) {
     g_http->send(400, "application/json", "{\"error\":\"no fields\"}");

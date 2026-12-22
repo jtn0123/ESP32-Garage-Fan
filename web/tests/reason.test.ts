@@ -20,9 +20,17 @@ const base = (over: Partial<DeviceState>): DeviceState =>
     start_f: 74,
     limit: null,
     outside_f: 30,
-    gas_active: false,
+    gas_by: null,
     ...over,
   }) as DeviceState;
+
+describe('liveReason: winter mode held by hand', () => {
+  it('says the limits are not protecting the garage right now', () => {
+    const byHand = { auto: false, speed: 6 };
+    expect(liveReason(base({ ...byHand, winter: true }), 68)).toContain('its limits only work in auto');
+    expect(liveReason(base({ ...byHand, winter: false }), 68)).not.toContain('Winter');
+  });
+});
 
 describe('liveReason: the low limit', () => {
   it('says the limit, not the 34-degree gap, is why the fan is off', () => {
@@ -47,7 +55,7 @@ describe('liveReason: the low limit', () => {
   });
 
   it('does not contradict a running gas boost', () => {
-    const text = liveReason(base({ limit: 'floor', gas_active: true, speed: 6 }), 63);
+    const text = liveReason(base({ limit: 'floor', gas_by: 'voc' as const, speed: 6 }), 63);
     expect(text).toContain('gas boost is still running');
   });
 
@@ -55,6 +63,40 @@ describe('liveReason: the low limit', () => {
     const text = liveReason(base({ limit: 'floor', outside_f: null }), 63);
     expect(text).toContain('low limit');
     expect(text).not.toContain('No outdoor reading');
+  });
+});
+
+describe('liveReason: gas boost', () => {
+  const boosting = { gas_by: 'voc' as const, gas_spd: 6, speed: 6 };
+
+  it('says bad air is why the fan runs, not that the thermostat left it off', () => {
+    for (const [over, garage] of [[{ limit: 'start' as const }, 70], [{}, 31], [{}, 32]] as const) {
+      const text = liveReason(base({ ...boosting, ...over }), garage);
+      expect(text).toContain('gas boost is holding the fan at speed 6');
+      expect(text).not.toContain('off until');
+    }
+  });
+
+  it('names exhaust as the cause when that is what set it off', () => {
+    const text = liveReason(base({ ...boosting, gas_by: 'nox' }), 70);
+    expect(text).toContain('Exhaust in the air: the gas boost is holding the fan at speed 6');
+    expect(liveReason(base({ ...boosting, gas_by: 'nox', limit: 'floor' }), 63)).toContain('for exhaust.');
+  });
+
+  it('leaves the credit with the thermostat when it runs faster on its own', () => {
+    expect(liveReason(base({ ...boosting, speed: 10 }), 80)).toContain('past the +2.5° engage point');
+  });
+});
+
+describe('liveReason: a missing reading', () => {
+  it('does not say auto is holding the speed when auto is off', () => {
+    const text = liveReason(base({ auto: false, speed: 4, outside_f: null }), 70);
+    expect(text).toContain('you set it by hand');
+  });
+
+  it('names the reading that is actually missing', () => {
+    expect(liveReason(base({}), null)).toContain('No garage reading');
+    expect(liveReason(base({ outside_f: null }), 70)).toContain('No outdoor reading');
   });
 });
 

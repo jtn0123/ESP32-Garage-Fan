@@ -11,8 +11,10 @@ class WebServer {
   int status = 0;
   String body;
   void on(const char* path, int, std::function<void()> handler) { routes[path] = handler; }
+  void on(const char* path, std::function<void()> handler) { routes[path] = handler; }
+  int client() { return 0; }
   bool hasArg(const char* name) { return args.count(name); }
-  String arg(const char* name) { return args[name]; }
+  String arg(const char* name) { return hasArg(name) ? args[name] : String(); }
   bool hasHeader(const char* name) { return headers.count(name); }
   String header(const char* name) { return headers[name]; }
   void send(int code, const char*, const String& text) {

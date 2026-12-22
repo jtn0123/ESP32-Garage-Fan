@@ -14,6 +14,7 @@
 #include "generated_wire.h"
 #include "net/http_tx.h"
 #include "storage/bootlog.h"
+#include "storage/csv_row.h"
 #include "storage/history.h"
 #include "storage/sdcard.h"
 #include "system/eventlog.h"
@@ -245,13 +246,6 @@ void write_all_series(http_tx::Chunked& tx, const SeriesView& v, uint16_t n) {
   tx.print("}");
 }
 
-// The CSV header, once: /download.csv writes it on both the card path and
-// the ring fallback, and two literals had already started to count as
-// duplication before they could start to disagree.
-// clang-format off
-constexpr const char* kCsvHeader = "epoch,temp_c,rh,hpa,outside_f,speed,batt_v,chg,watts,voc_raw,nox_raw,voc,nox,flips,w_min,w_max\n";  // NOLINT(whitespace/line_length)
-// clang-format on
-
 void handle_history() {
   // Reject anything but the documented ?days=1|7|30 instead of quietly
   // serving the RAM ring. A caller who typos the parameter (?range=7d) used
@@ -348,7 +342,7 @@ void handle_csv() {
     // Header names the full 1.14.48 column set; older rows in the same file
     // carry 6, 8 or 13 fields and are streamed exactly as stored rather than
     // back-filled -- a short row simply has no values under the later labels.
-    tx.print(kCsvHeader);
+    tx.print(storage::kCsvHeader);
     sdcard::stream_range(
         time(nullptr) - (time_t)days * 86400,
         [](const char* line, void* ctx) {
@@ -363,7 +357,7 @@ void handle_csv() {
   const uint16_t n = history::count();
   http_tx::Chunked tx(g_http->client(), "text/csv",
                       "Content-Disposition: attachment; filename=garage-fan-ring.csv\r\n");
-  tx.print(kCsvHeader);
+  tx.print(storage::kCsvHeader);
   for (uint16_t i = 0; i < n && tx.ok(); i++) {
     const long ts =
         history::end_ts() ? (long)history::end_ts() - (long)(n - 1 - i) * (kSampleMs / 1000) : 0;

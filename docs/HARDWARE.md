@@ -165,7 +165,13 @@ the rule throughout is **more data per line, never more lines**.
 | `auto in=81.0 out=71.6 d=+9.4 latch=on dwell=12/30 tgt=10 gas=off` | 5 min, auto only | The whole decision: both temperatures in F, the differential the hysteresis actually compares, the latch, **how much of the 15-minute minimum run has been served**, the target speed, the gas floor |
 | `fan pad MISMATCH want=84% got=0% edges=0 high_us=8344` | only when wrong | The chip is not driving what it thinks it is. This one is the difference between "our fault" and "the fan's fault" |
 | `plug DISAGREE speed=10 expect=30.2W measured=45.3W(~sp12)` | on the edge | Unchanged except for the tail: the draw now names the speed it looks like |
+| `gas boost ON by=nox voc=112 nox=6 floor=6` | on both edges | The gas boost took over, which trigger did it (`nox` exhaust, `voc` bad air), both indices, and the speed it holds |
 | `plug CYCLING …` / `plug trace …` / `still cycling …` / `cycling ended …` | per episode | See below |
+
+At 512 KB (about ten days) the file is moved to `/logs/YYYYMMDD.log`, named for
+the day it filled up, and a new one started. `GET /api/archive` lists them and
+`GET /events.log?part=YYYYMMDD` fetches one; before 1.32.0 only the previous
+file was kept, as `/events.old` (`?part=old`).
 
 Two things deliberately do **not** go on the tape:
 
@@ -181,6 +187,30 @@ And in the history rows (so the charts can show it): `flips`, `w_min`, `w_max`
 per 5-minute bucket. The power row shades the min-max band and tints cycling
 buckets red — the single `watts` snapshot per bucket is exactly what drew nine
 hours of cycling as jitter on 2026-08-20.
+
+### One-minute rows (`/minute.csv?day=YYYYMMDD`)
+
+The five-minute rows are single instants. The card also keeps one row per
+minute, one file per local day (`/minute/YYYYMM/YYYYMMDD.csv`, about 150 KB),
+built from every one-second reading in it:
+
+- `temp_c`, `rh`, `voc`, `nox` and `watts` each come as average, `_min` and
+  `_max`. An empty field means there was no reading, which includes the gas
+  sensor's warm-up. The meter is polled every 15 s, so `watts` holds at most
+  four different values a minute.
+- `seconds` is how many readings the row was built from. About 60 is normal;
+  fewer means the loop was busy, serving a download or repainting the panel.
+- `speed` and `why` are as of the last second. `why` is one word:
+
+| `why` | The fan is at this speed because |
+|---|---|
+| `vent` | the garage is warmer than the yard by enough |
+| `rest` | it is not |
+| `floor` / `start` | the low limit / the start point holds it at rest |
+| `nox` / `voc` | the gas boost is running it: exhaust / bad air |
+| `hold` | a temperature is missing, so auto keeps the last speed |
+| `hand` | somebody set it |
+| `raw` / `fault` | a raw duty was sent / the output refused the last command |
 
 Numbers destined for a log line go through `system/fixed_fmt.h`, which clamps
 them and formats from integers. That is not fussiness: `%.1f` of a corrupt

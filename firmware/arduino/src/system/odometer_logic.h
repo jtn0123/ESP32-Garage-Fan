@@ -39,14 +39,14 @@ struct Credit {
 inline Credit credit(uint32_t elapsed_s, bool running, bool clock_valid, uint32_t ymd,
                      uint32_t prev_ymd, uint32_t since_midnight_s) {
   Credit c{0, 0, false};
+  // The day turns whether or not the fan is on. Asking `running` first meant a
+  // fan resting at midnight never reset, and "today" grew for days.
+  c.reset_today = clock_valid && prev_ymd != 0 && ymd != prev_ymd;
   if (!running)
     return c;  // the clock still advances; the counters do not
   c.total_s = elapsed_s;
   c.today_s = elapsed_s;
-  if (!clock_valid)
-    return c;
-  if (prev_ymd != 0 && ymd != prev_ymd) {
-    c.reset_today = true;
+  if (c.reset_today) {
     // Only the part of this span that lies on the new day belongs to it. The
     // rest belonged to yesterday and is gone with the reset -- which is
     // correct; what was wrong was throwing away this part too.

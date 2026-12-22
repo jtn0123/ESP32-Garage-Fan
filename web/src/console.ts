@@ -17,7 +17,7 @@ import { fanHeadline, headlineLabel } from './headline.js';
 import { drawAll, paintChartTitle } from './history_view.js';
 import { paintPast } from './past.js';
 import { paintRail } from './rail.js';
-import { liveReason } from './reason.js';
+import { deg, liveReason } from './reason.js';
 import { paintBits } from './status_bits.js';
 import { drawScope, msPerDivision, type Waveform } from './pwm.js';
 import { ROW_IDS, sampleIndex, view, type RowKey } from './state.js';
@@ -129,7 +129,9 @@ export function paintHero(): void {
   if (scrubbing) {
     garage = at(series.tf, i);
     outside = at(series.of, i);
-  } else if (garage === null && series && series.n) {
+  } else if (!view.live && series && series.n) {
+    // Only until the first sensor reply. After that "no reading" is the answer:
+    // rows stop with the sensor, so the last one may be hours old.
     garage = at(series.tf, series.n - 1);
   }
 
@@ -375,6 +377,12 @@ export function paint(next?: DeviceState): void {
 
   $('bauto').className = `pill${s.auto ? ' on' : ''}`;
   $('bauto').textContent = s.auto ? 'Auto on' : 'Auto off';
+  $('bwinter').className = `pill${s.winter ? ' on' : ''}`;
+  $('bwinter').textContent = s.winter ? 'Winter on' : 'Winter off';
+  $('bwinter').setAttribute('aria-pressed', String(s.winter));
+  $('bwinter').title = s.winter
+    ? 'Put back the setup from before winter mode'
+    : `Auto, venting only from ${deg(s.start_f)} down to ${deg(s.floor_f)}`;
   $('boff').className = `pill${s.speed === 0 ? ' on' : ''}`;
   $('mAir').textContent = airflow(s.speed);
 
@@ -383,6 +391,9 @@ export function paint(next?: DeviceState): void {
   if (s.plug) {
     $('mW').textContent = `${s.plug.w.toFixed(1)} W`;
     $('mW').title = 'measured at the plug';
+  } else {
+    $('mW').title = 'estimated from the speed';
+    paintStats();  // or the meter's last reading would stay up as if live
   }
   // The one alert this page can raise that nothing else can: the meter says
   // the fan is not doing what it was told (it ran at full power for a day

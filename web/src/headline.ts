@@ -7,6 +7,7 @@
 // disagree, which is why both read the same fields in the same priority:
 // the firmware's own `limit` verdict outranks anything inferred from speeds.
 
+import { gasInCharge } from './reason.js';
 import type { DeviceState } from './types.js';
 
 /**
@@ -52,12 +53,7 @@ function make(word: string, detail: string | null, tone: HeadTone, s: DeviceStat
 
 /** Auto is on: which of its states is in charge right now. */
 function autoHeadline(s: DeviceState): Headline {
-  // The gas floor only ever RAISES the thermostat's speed (fan_apply_gas_floor),
-  // so it is the reason only while the fan sits at or under the boost speed.
-  // Above it the thermostat is venting on its own and the boost is moot.
-  if (s.gas_active && s.speed > 0 && s.speed <= s.gas_spd) {
-    return make('GAS BOOST', null, 'gas', s);
-  }
+  if (gasInCharge(s)) return make('GAS BOOST', s.gas_by === 'nox' ? 'EXHAUST' : 'BAD AIR', 'gas', s);
   if (s.limit === 'floor') return make('HELD', 'LOW LIMIT', 'floor', s);
   if (s.limit === 'start') return make('WAITING', 'START POINT', 'start', s);
   // No yard reading: auto holds the last speed rather than guessing, so

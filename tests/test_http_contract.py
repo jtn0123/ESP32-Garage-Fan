@@ -141,6 +141,7 @@ def test_health_ready_and_read_only(mock: subprocess.Popen[bytes]) -> None:
         "inside_fresh": True,
         "outside_fresh": True,
         "power_ok": True,
+        "power_monitored": True,
         "actuator_ok": True,
     }
     assert req("/health", "POST")[0] == 404
@@ -180,7 +181,9 @@ def test_health_does_not_answer_when_controller_is_down(mock: subprocess.Popen[b
         scen(down=False)
 
 
-@pytest.mark.parametrize("profile,code", [("bad", 503), ("cycling", 503), ("none", 200)])
+@pytest.mark.parametrize(
+    "profile,code", [("bad", 503), ("cycling", 503), ("silent", 503), ("none", 200)]
+)
 def test_health_checks_an_optional_power_meter(
     mock: subprocess.Popen[bytes], profile: str, code: int
 ) -> None:
@@ -188,7 +191,10 @@ def test_health_checks_an_optional_power_meter(
         scen(plug=profile)
         status, body = req("/health")
         assert status == code
-        assert json.loads(body)["power_ok"] is (code == 200)
+        health = json.loads(body)
+        assert health["power_ok"] is (code == 200)
+        # Without a meter "ok" means nobody is looking, and this is what says so.
+        assert health["power_monitored"] is (profile != "none")
     finally:
         scen(plug="ok")
 
@@ -406,7 +412,7 @@ def test_download_csv_has_the_full_column_set(mock: subprocess.Popen[bytes]) -> 
     assert status == 200
     header = body.decode().splitlines()[0]
     assert header == (
-        "epoch,temp_c,rh,hpa,outside_f,speed,batt_v,chg,watts,voc_raw,nox_raw,voc,nox"
+        "epoch,temp_c,rh,hpa,outside_f,speed,batt_v,chg,watts,voc_raw,nox_raw,voc,nox,flips,w_min,w_max"
     )
 
 
@@ -587,7 +593,7 @@ def test_an_accepted_update_reboots_onto_the_knobbed_version(mock: subprocess.Po
     assert get_json("/api/state")["fw"] == before["fw"], "the fw knob must restore it"
 
 
-@pytest.mark.parametrize("bad", ["onf=nan", "onf=2junk", "auto=2", "gasvoc=99", "ckwh=inf"])
+@pytest.mark.parametrize("bad", ["onf=nan", "onf=2junk", "auto=2", "gasvoc=199", "ckwh=inf"])
 def test_invalid_config_does_not_apply_earlier_fields(
     mock: subprocess.Popen[bytes], bad: str
 ) -> None:
@@ -604,3 +610,50 @@ def test_legacy_query_token_cannot_provision(mock: subprocess.Popen[bytes]) -> N
     with pytest.raises(urllib.error.HTTPError) as error:
         urllib.request.urlopen(r, timeout=5)
     assert error.value.code == 403
+
+
+def fetch(path: str) -> tuple[int, str]:
+    try:
+        with urllib.request.urlopen(BASE + path, timeout=5) as f:
+            return f.status, f.read().decode()
+    except urllib.error.HTTPError as err:
+        return err.code, err.read().decode()
+
+
+def test_everything_the_archive_lists_can_be_downloaded(mock: subprocess.Popen[bytes]) -> None:
+    have = get_json("/api/archive")
+    assert sorted(have) == ["first_day", "logs", "months"]
+    paths = [f"/minute.csv?day={have['first_day']}", "/events.log"]
+    paths += [f"/month.csv?month={m}" for m in have["months"]]
+    paths += [f"/events.log?part={name}" for name in have["logs"]]
+    for path in paths:
+        code, body = fetch(path)
+        assert code == 200 and body, path
+
+
+@pytest.mark.parametrize(
+    "path,code",
+    [
+        ("/minute.csv", 400),
+        ("/minute.csv?day=2026-12-21", 400),
+        ("/minute.csv?day=20200101", 404),
+        ("/month.csv?month=20261", 400),
+        ("/month.csv?month=200001", 404),
+        ("/events.log?part=../secret", 400),
+        ("/events.log?part=20200101", 404),
+    ],
+)
+def test_a_file_that_is_not_there_is_an_error_not_an_empty_file(
+    mock: subprocess.Popen[bytes], path: str, code: int
+) -> None:
+    got, body = fetch(path)
+    assert got == code and json.loads(body)["error"]
+
+
+def test_the_archive_needs_the_card(mock: subprocess.Popen[bytes]) -> None:
+    scen(card="false")
+    try:
+        for path in ("/api/archive", "/minute.csv?day=20261221", "/events.log"):
+            assert fetch(path)[0] == 503, path
+    finally:
+        scen(card="true")

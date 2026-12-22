@@ -71,6 +71,10 @@ if [[ -z "$BUILT_SSID" ]]; then
   exit 1
 fi
 
+# Which A/B slot is running now. The version alone cannot tell a redeploy of the
+# same VERSION from the old image having been rolled back to.
+OLD_SLOT=$(curl -s -m 5 "http://$HOST/api/state" 2>/dev/null | sed -n 's/.*"slot":"\([^"]*\)".*/\1/p' || true)  # NOSONAR: plain-HTTP LAN device, see smoke-block comment
+
 echo "Uploading $(basename "$BIN") ($(wc -c <"$BIN" | tr -d ' ') bytes) to $HOST..."
 code=$(curl -s -o /tmp/fan-ota-resp.txt -w '%{http_code}' -m 180 \
   -H "@$AUTH_FILE" -F "firmware=@$BIN" "http://$HOST/update")  # NOSONAR: plain-HTTP LAN device, see smoke-block comment
@@ -89,6 +93,7 @@ echo "Uploaded; device rebooting - verifying it comes back confirmed..."
 started=$SECONDS
 deadline=$((SECONDS + VERIFY_TIMEOUT))
 fw=""
+slot=""
 while [[ $SECONDS -lt $deadline ]]; do
   state=$(curl -s -m 5 "http://$HOST/api/state" 2>/dev/null || true)  # NOSONAR: plain-HTTP LAN device, see smoke-block comment
   if [[ -n "$state" ]]; then
@@ -102,7 +107,12 @@ while [[ $SECONDS -lt $deadline ]]; do
     # line above uses plain BRE, which is why the version was read fine and
     # only the confirmation went missing. (Seen for real deploying 1.14.23.)
     confirmed=$(echo "$state" | sed -n 's/.*"confirmed":\([a-z]*\).*/\1/p')  # NOSONAR: plain-HTTP LAN device, see smoke-block comment
-    if [[ "$fw" = "$EXPECTED_FW" && "$confirmed" = "true" ]]; then
+    slot=$(echo "$state" | sed -n 's/.*"slot":"\([^"]*\)".*/\1/p')  # NOSONAR: plain-HTTP LAN device, see smoke-block comment
+    if [[ "$fw" = "$EXPECTED_FW" && "$confirmed" = "true" && -n "$OLD_SLOT" && "$slot" = "$OLD_SLOT" ]]; then
+      # An upload always lands in the other slot. Same version, same slot means
+      # the old image is running: not rebooted yet, or rolled back.
+      echo "  still running the old image from $slot, waiting..."  # NOSONAR: plain-HTTP LAN device, see smoke-block comment
+    elif [[ "$fw" = "$EXPECTED_FW" && "$confirmed" = "true" ]]; then
       # --- post-deploy smoke ---------------------------------------------------
       # The version match proves the bytes arrived; these prove the boot is
       # healthy. Added 2026-08-09 after an OTA upload starved the task watchdog
@@ -153,7 +163,10 @@ while [[ $SECONDS -lt $deadline ]]; do
   sleep 5
 done
 
-if [[ "$fw" = "$EXPECTED_FW" ]]; then
+if [[ -n "$fw" && -n "$OLD_SLOT" && "$slot" = "$OLD_SLOT" ]]; then
+  echo "DEPLOY ROLLED BACK: $HOST is running the old image ($fw in $slot)."  # NOSONAR: plain-HTTP LAN device, see smoke-block comment
+  echo "The new image never reached the broker and boot-health reverted it."
+elif [[ "$fw" = "$EXPECTED_FW" ]]; then
   echo "DEPLOY UNCONFIRMED: $HOST runs $EXPECTED_FW but never confirmed the image."
   echo "It could not reach the MQTT broker; boot-health will roll it back after"
   echo "three failed boots. Check the broker before power-cycling."

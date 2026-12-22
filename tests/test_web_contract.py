@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "firmware" / "arduino" / "src"
@@ -161,6 +162,26 @@ def test_handle_boots_matches_boots() -> None:
     # The restart marks the charts hang their outage labels on. BootMark is
     # nested inside Boots (the `boots` array), so one writer mirrors both.
     check("handle_boots", "Boots", "BootMark", "ApiError")
+
+
+def test_handle_archive_matches_archive() -> None:
+    check("handle_archive", "Archive")
+
+
+def test_mock_csv_headers_are_the_firmwares() -> None:
+    """A mock column the device never writes lets a reader of the file pass here
+    and break on the real one; the /download.csv header had drifted that way."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from mock_archive import CSV_HEADER, MINUTE_HEADER
+
+    for path, name, mock in [
+        ("storage/csv_row.h", "kCsvHeader", CSV_HEADER),
+        ("storage/minute_row.h", "kHeader", MINUTE_HEADER),
+    ]:
+        m = re.search(name + r" =\s*((?:\"[^\"]*\"\s*)+);", (SRC / path).read_text())
+        assert m, f"{name} not found in {path}"
+        text = "".join(re.findall(r'"([^"]*)"', m.group(1))).replace("\\n", "\n")
+        assert text == mock
 
 
 def test_duty_table_matches_protocol() -> None:

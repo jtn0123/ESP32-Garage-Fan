@@ -5,7 +5,9 @@
 #include <cstdio>
 
 #include "config.h"
+#include "fan/auto_logic.h"
 #include "fan/control.h"
+#include "fan/gas_boost.h"
 #include "net/web_gate.h"
 #include "net/numeric_arg.h"
 #include "system/odometer.h"
@@ -35,8 +37,9 @@ static void handle_config() {
     long high;
     void (*set)(int);
   };
-  const IntField ints[] = {{"gasspd", 1, 12, fan::set_gas_speed},
-                           {"gasvoc", 100, 500, fan::set_gas_voc_on},
+  const IntField ints[] = {{"gasspd", 1, 12, gas_boost::set_speed},
+                           {"gasvoc", kGasTriggerMin, 500, gas_boost::set_voc_on},
+                           {"gasnox", 3, 100, gas_boost::set_nox_on},
                            {"max", 1, 12, fan::set_auto_max},
                            {"min", 0, 12, fan::set_auto_min}};
   struct RealField {
@@ -55,13 +58,13 @@ static void handle_config() {
     void (*set)(bool);
   };
   const BoolField bools[] = {{"auto", fan::set_auto},
-                             {"gason", fan::set_gas_boost},
+                             {"gason", gas_boost::set_on},
                              {"flooron", fan::set_floor_on},
                              {"starton", fan::set_start_on}};
   constexpr size_t kInts = sizeof(ints) / sizeof(ints[0]);
   constexpr size_t kReals = sizeof(reals) / sizeof(reals[0]);
   constexpr size_t kBools = sizeof(bools) / sizeof(bools[0]);
-  long iv[kInts] = {}, bv[kBools] = {};
+  long iv[kInts] = {}, bv[kBools] = {}, winter = 0;
   float rv[kReals] = {};
   // Validate every supplied field before any setter can persist a change.
   for (size_t i = 0; i < kInts; ++i) {
@@ -88,6 +91,11 @@ static void handle_config() {
       return;
     }
   }
+  if (g_http->hasArg("winter") &&
+      !numeric_arg::integer(g_http->arg("winter").c_str(), 0, 1, &winter)) {
+    bad_argument("winter");
+    return;
+  }
   if (g_http->hasArg("newtoken")) {
     if (!web_gate::guard_token(*g_http, g_token))
       return;
@@ -101,6 +109,12 @@ static void handle_config() {
       return;
     }
     snprintf(g_token, g_token_cap, "%s", next.c_str());
+  }
+  // Before the switches it drives, and apart from them because it can fail:
+  // leaving winter mode may have to put a speed back on the wire.
+  if (g_http->hasArg("winter") && !fan::set_winter(winter != 0)) {
+    g_http->send(503, "application/json", "{\"error\":\"PWM command failed\"}");
+    return;
   }
   for (size_t i = 0; i < kBools; ++i)
     if (g_http->hasArg(bools[i].name))

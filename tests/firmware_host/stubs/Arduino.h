@@ -1,4 +1,5 @@
 #pragma once
+#include <math.h>
 #include <cstdint>
 #include <cstdlib>
 #include <cstdio>
@@ -26,9 +27,10 @@ inline bool ledcWrite(int, uint32_t) {
   ++wave_writes;
   return write_ok;
 }
-inline void delay(unsigned long) {}
+inline uint32_t fake_ms = 0;
+inline uint32_t millis() { return fake_ms; }
+inline void delay(unsigned long ms) { fake_ms += ms; }
 inline void esp_restart() { restarted = true; }
-inline int digitalRead(int) { return 0; }
 inline uint32_t micros() {
   static uint32_t now = 0;
   return now += 1000;

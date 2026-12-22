@@ -13,10 +13,12 @@
 #include "config.h"
 #include "esp_task_wdt.h"
 #include "system/crashlog.h"
+#include "storage/card_paths.h"
 #include "storage/csv_row.h"
 #include "storage/line_reader.h"
 #include "storage/purge_logic.h"
 #include "system/eventlog.h"
+#include "system/timeutil.h"
 
 namespace sdcard {
 namespace {
@@ -26,8 +28,7 @@ uint8_t g_fails = 0;  // give up retrying after 10; format resets
 bool g_quarantined = false;
 bool g_net_up = false;  // pulls the first mount attempt forward; see retry_tick
 
-constexpr const char* kEventsPath = "/events.log";
-constexpr const char* kEventsOldPath = "/events.old";
+using card_paths::kEventsPath;
 constexpr uint32_t kEventsRotateBytes = 512 * 1024;
 
 // This rig's SPI wiring is marginal at speed: a card that ignores 4 MHz often
@@ -103,6 +104,37 @@ static void mount() {
                 (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
 }
 
+// Move the full event log into /logs under today's date. False leaves it where
+// it is and growing, which loses nothing: with the clock unset there is no name
+// to give it, and a refused rename is tried again an hour later rather than on
+// every line.
+static bool archive_events() {
+  static bool refused = false;
+  static uint32_t refused_ms = 0;
+  if (!time_synced() || (refused && millis() - refused_ms < 3600000UL))
+    return false;
+  char day[9];
+  card_paths::local_day(day, time(nullptr));
+  if (SD.mkdir(card_paths::kLogDir)) {
+    for (int i = 1; i < 100; i++) {
+      char name[12];
+      snprintf(name, sizeof(name), i == 1 ? "%s" : "%s-%d", day, i);
+      char path[card_paths::kPathCap];
+      card_paths::log_path(path, name);
+      if (SD.exists(path))
+        continue;
+      if (!SD.rename(kEventsPath, path))
+        break;
+      refused = false;
+      return true;
+    }
+  }
+  refused = true;
+  refused_ms = millis();
+  eventlog::log("sd", "could not archive the event log; it keeps growing");
+  return false;
+}
+
 }  // namespace
 
 void mount_guarded() {
@@ -169,11 +201,8 @@ bool append_event_line(const char* line) {
     return false;
   }
   if (f.size() > kEventsRotateBytes) {
-    // One rotation generation: half a MB of events is weeks of history, and
-    // the pulled-card reader gets at most two bounded files to think about.
     f.close();
-    SD.remove(kEventsOldPath);
-    SD.rename(kEventsPath, kEventsOldPath);
+    archive_events();
     f = SD.open(kEventsPath, FILE_APPEND);
     if (!f) {
       CRUMB_CLEAR();

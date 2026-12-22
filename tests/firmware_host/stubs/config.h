@@ -13,4 +13,10 @@ constexpr unsigned kAutoTickMs = 30000;
 #define MQTT_PASS "old-mqtt-pass"
 #define WEATHER_LAT ""
 #define WEATHER_LON ""
+// Variables, not literals: a test plays both the local build that carries a
+// meter login and the release build that carries none.
+inline const char* build_ha_url = "";
+inline const char* build_ha_token = "";
+#define HA_URL build_ha_url
+#define HA_TOKEN build_ha_token
 #define FAN_HOSTNAME "garage-fan"

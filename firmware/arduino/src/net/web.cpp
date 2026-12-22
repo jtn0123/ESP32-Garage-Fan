@@ -16,6 +16,7 @@
 #include "config.h"
 #include "esp_ota_ops.h"
 #include "fan/control.h"
+#include "fan/gas_boost.h"
 #include "generated_page.h"
 #include "generated_wire.h"
 #include "net/creds.h"
@@ -24,6 +25,7 @@
 #include "net/mqtt_link.h"
 #include "net/plug.h"
 #include "net/sse.h"
+#include "net/web_archive.h"
 #include "net/web_debug.h"
 #include "net/web_controls.h"
 #include "net/web_gate.h"
@@ -41,6 +43,7 @@
 #include "system/eventlog.h"
 #include "system/odometer.h"
 #include "system/ota_rollback.h"
+#include "system/timeutil.h"
 
 // Static assets served verbatim. At file scope (not in the namespace) so the
 // unindented raw-string bodies do not fight the namespace indent rule --
@@ -98,8 +101,9 @@ void state_json(char* out, size_t cap) {
   } else {
     snprintf(batt, sizeof(batt), "null");
   }
-  // The watt meter on the fan's supply, or null when the poller is disabled
-  // or has never read. verdict: 1 agree, -1 disagree, 0 cannot say.
+  // The watt meter on the fan's supply, or null when none is set up or it has
+  // never read; plug_on tells those two apart. verdict: 1 agree, -1 disagree,
+  // 0 cannot say.
   char plugs[224];
   if (plug::enabled() && plug::age_s() >= 0) {
     char vs[16] = "null";
@@ -123,31 +127,37 @@ void state_json(char* out, size_t cap) {
   char limit[12] = "null";
   if (const char* name = fan::limit())
     snprintf(limit, sizeof(limit), "\"%s\"", name);
+  char gas_by[12] = "null";
+  if (const char* name = gas_boost::cause())
+    snprintf(gas_by, sizeof(gas_by), "\"%s\"", name);
+  const char* nox_ready = !air::sgp_ok() ? "null" : (air::nox_settled() ? "true" : "false");
   // Keys are the WK_* macros generated from web/src/types.ts -- rename a
   // field there and this stops compiling instead of silently drifting.
   snprintf(out, cap,
            "{" WK_SPEED "%d," WK_AUTO "%s," WK_AUTO_MAX "%d," WK_AUTO_MIN "%d," WK_ON_F
            "%.1f," WK_OFF_F "%.1f," WK_FLOOR_ON "%s," WK_FLOOR_F "%.1f," WK_START_ON
-           "%s," WK_START_F "%.1f," WK_LIMIT "%s," WK_OUTSIDE_F "%s," WK_FW "\"%s\"," WK_SLOT
-           "\"%s\"," WK_CONFIRMED "%s," WK_UNHEALTHY_BOOTS "%lu," WK_SENSOR "%s," WK_LAST_RESET
-           "\"%s\"," WK_BOOTS "%lu," WK_PREV_DEATH "\"%s\"," WK_SD_Q "%s," WK_SD_TOTAL_MB
-           "%lu," WK_SD_USED_MB "%lu," WK_SD_FREE_MB "%lu," WK_BATT "%s," WK_RSSI "%d," WK_DROPS
-           "%lu," WK_MQTT "%s," WK_UPTIME_S "%lu," WK_IP "\"%s\"," WK_PLUG "%s," WK_GAS_ON
-           "%s," WK_GAS_SPD "%d," WK_GAS_VOC "%d," WK_GAS_ACTIVE "%s," WK_WH_TODAY
-           "%.1f," WK_COST_KWH "%.3f," WK_ACTUATOR_FAULT "%s}",
+           "%s," WK_START_F "%.1f," WK_WINTER "%s," WK_LIMIT "%s," WK_OUTSIDE_F "%s," WK_FW
+           "\"%s\"," WK_SLOT "\"%s\"," WK_CONFIRMED "%s," WK_UNHEALTHY_BOOTS "%lu," WK_SENSOR
+           "%s," WK_LAST_RESET "\"%s\"," WK_BOOTS "%lu," WK_PREV_DEATH "\"%s\"," WK_SD_Q
+           "%s," WK_SD_TOTAL_MB "%lu," WK_SD_USED_MB "%lu," WK_SD_FREE_MB "%lu," WK_BATT
+           "%s," WK_RSSI "%d," WK_DROPS "%lu," WK_MQTT "%s," WK_UPTIME_S "%lu," WK_IP
+           "\"%s\"," WK_PLUG_ON "%s," WK_PLUG "%s," WK_GAS_ON "%s," WK_GAS_SPD "%d," WK_GAS_VOC
+           "%d," WK_GAS_NOX "%d," WK_GAS_BY "%s," WK_NOX_READY "%s," WK_WH_TODAY "%.1f," WK_COST_KWH
+           "%.3f," WK_ACTUATOR_FAULT "%s}",
            fan::speed(), fan::auto_on() ? "true" : "false", fan::auto_max(), fan::auto_min(),
            fan::engage_f(), fan::release_f(), fan::floor_on() ? "true" : "false", fan::floor_f(),
-           fan::start_on() ? "true" : "false", fan::start_f(), limit, outside, kFwVersion,
-           run ? run->label : "?", ota_rollback_image_confirmed() ? "true" : "false",
+           fan::start_on() ? "true" : "false", fan::start_f(), fan::winter_on() ? "true" : "false",
+           limit, outside, kFwVersion, run ? run->label : "?",
+           ota_rollback_image_confirmed() ? "true" : "false",
            (unsigned long)ota_rollback_unhealthy_boots(), climate::ok() ? "true" : "false",
            crashlog::last_death(), (unsigned long)crashlog::boots(), crashlog::prev_death(),
            sdcard::quarantined() ? "true" : "false", (unsigned long)sdcard::total_mb(),
            (unsigned long)sdcard::used_mb(), (unsigned long)sdcard::free_mb(), batt, WiFi.RSSI(),
            (unsigned long)wifi_link::drops(), mqtt_link::connected() ? "true" : "false",
-           millis() / 1000UL, WiFi.localIP().toString().c_str(), plugs,
-           fan::gas_boost_on() ? "true" : "false", fan::gas_speed(), fan::gas_voc_on(),
-           fan::gas_active() ? "true" : "false", odometer::wh_today(), odometer::cost_per_kwh(),
-           fan::output_fault() ? "true" : "false");
+           (unsigned long)uptime_s(), WiFi.localIP().toString().c_str(),
+           plug::enabled() ? "true" : "false", plugs, gas_boost::on() ? "true" : "false",
+           gas_boost::speed(), gas_boost::voc_on(), gas_boost::nox_on(), gas_by, nox_ready,
+           odometer::wh_today(), odometer::cost_per_kwh(), fan::output_fault() ? "true" : "false");
 }
 
 void push_state() { sse::push(); }
@@ -187,22 +197,23 @@ static void handle_device() {
   WiFi.macAddress(mac);
   // Identity strings come from creds (NVS-backed) so the page shows what the
   // board is actually using, not what some build once compiled in. Secrets
-  // (passwords) are never emitted; the user name and coordinates are what the
-  // provisioning form needs to pre-fill.
-  char ssid[80], host[80], user[80], lat[24], lon[24];
+  // (passwords, the HA token) are never emitted; the user name, coordinates
+  // and HA address are what the provisioning form needs to pre-fill.
+  char ssid[80], host[80], user[80], lat[24], lon[24], ha[creds::kHaUrlCap + 2];
   json_str(ssid, sizeof(ssid), creds::wifi_ssid());
   json_str(host, sizeof(host), creds::mqtt_host());
   json_str(user, sizeof(user), creds::mqtt_user());
   json_str(lat, sizeof(lat), creds::weather_lat());
   json_str(lon, sizeof(lon), creds::weather_lon());
-  char out[640];
+  json_str(ha, sizeof(ha), creds::ha_url());
+  char out[768];
   snprintf(out, sizeof(out),
            "{" WK_ID "\"%s-%02x%02x%02x\"," WK_HOST "\"%s\"," WK_REPO "\"%s\"," WK_BROKER
            "\"%s:%u\"," WK_SSID "\"%s\"," WK_MQTT_USER "\"%s\"," WK_LAT "\"%s\"," WK_LON
-           "\"%s\"," WK_TOPIC_SET "\"%s\"," WK_PERIOD_US "%u," WK_SAMPLE_S "%lu," WK_HIGH_US
-           "[%s]}",
+           "\"%s\"," WK_HA_URL "\"%s\"," WK_TOPIC_SET "\"%s\"," WK_PERIOD_US "%u," WK_SAMPLE_S
+           "%lu," WK_HIGH_US "[%s]}",
            FAN_HOSTNAME, mac[3], mac[4], mac[5], FAN_HOSTNAME, FAN_GITHUB_REPO, host,
-           (unsigned)creds::mqtt_port(), ssid, user, lat, lon, kTopicSet, (unsigned)kPeriodUs,
+           (unsigned)creds::mqtt_port(), ssid, user, lat, lon, ha, kTopicSet, (unsigned)kPeriodUs,
            (unsigned long)(kSampleMs / 1000), high);
   g_http.send(200, "application/json", out);
 }
@@ -273,6 +284,7 @@ void begin(Preferences* prefs) {
     http_tx::send_big(g_http.client(), "image/svg+xml", kIcon, sizeof(kIcon) - 1);
   });
   web_history::register_routes(g_http);
+  web_archive::register_routes(g_http);
   web_health::register_routes(g_http);
   web_maint::register_routes(g_http, g_token);
   web_debug::register_routes(g_http, g_token);

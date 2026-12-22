@@ -22,7 +22,7 @@ const base = (over: Partial<DeviceState>): DeviceState =>
     outside_f: 70,
     gas_on: true,
     gas_spd: 6,
-    gas_active: false,
+    gas_by: null, gas_nox: 5, nox_ready: true,
     ...over,
   }) as DeviceState;
 
@@ -63,16 +63,21 @@ describe('fanHeadline: the winter limits', () => {
 
 describe('fanHeadline: the gas boost', () => {
   it('outranks a limit while it is what holds the fan up', () => {
-    const h = fanHeadline(base({ gas_active: true, limit: 'floor', speed: 6 }));
+    const h = fanHeadline(base({ gas_by: 'voc', limit: 'floor', speed: 6 }));
     expect([h.word, h.tone, h.speed]).toEqual(['GAS BOOST', 'gas', 'speed 6']);
   });
 
+  it('says which kind of air set it off', () => {
+    expect(fanHeadline(base({ gas_by: 'nox', speed: 6 })).detail).toBe('EXHAUST');
+    expect(fanHeadline(base({ gas_by: 'voc', speed: 6 })).detail).toBe('BAD AIR');
+  });
+
   it('gives way to the thermostat once that wants more than the boost', () => {
-    expect(fanHeadline(base({ gas_active: true, speed: 9, gas_spd: 6 })).word).toBe('VENTING');
+    expect(fanHeadline(base({ gas_by: 'voc', speed: 9, gas_spd: 6 })).word).toBe('VENTING');
   });
 
   it('is an auto-mode feature: manual mode ignores a stale latch', () => {
-    expect(fanHeadline(base({ gas_active: true, auto: false, speed: 6 })).word).toBe('MANUAL');
+    expect(fanHeadline(base({ gas_by: 'voc', auto: false, speed: 6 })).word).toBe('MANUAL');
   });
 });
 
@@ -95,7 +100,7 @@ describe('fanHeadline: by hand and the edge cases', () => {
   });
 
   it('puts an actuator fault above everything', () => {
-    const h = fanHeadline(base({ actuator_fault: true, gas_active: true, limit: 'floor' }));
+    const h = fanHeadline(base({ actuator_fault: true, gas_by: 'voc', limit: 'floor' }));
     expect([h.word, h.tone, h.spin]).toEqual(['FAULT', 'fault', null]);
   });
 });

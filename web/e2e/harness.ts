@@ -114,6 +114,7 @@ export const SCEN_DEFAULTS = {
   panel_ready: 'true',
   plug: 'ok',
   limit: 'none',
+  gas: 'ready',
   ota_fw: 'none',
   fw: '1.14.23',
 } as const;

@@ -54,6 +54,15 @@ import sys as _sys  # noqa: E402
 # so the sibling modules are found relative to THIS file, not the cwd.
 _sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from mock_archive import (  # noqa: E402
+    CSV_HEADER,
+    CSV_ROW,
+    Reply,
+    archive,
+    events,
+    minute,
+    month,
+)
 from mock_data import boots, console_bytes, history  # noqa: E402
 from mock_panel import (  # noqa: E402
     DISP_H,
@@ -203,7 +212,7 @@ class H(BaseHTTPRequestHandler):
         outside = bool(SCEN["outside_fresh"])
         mqtt = bool(SCEN["mqtt"])
         confirmed = bool(SCEN["confirmed"])
-        power_ok = SCEN["plug"] not in ("bad", "cycling")
+        power_ok = SCEN["plug"] not in ("bad", "cycling", "silent")
         ready = (
             mqtt
             and confirmed
@@ -221,6 +230,7 @@ class H(BaseHTTPRequestHandler):
                 "inside_fresh": inside,
                 "outside_fresh": outside,
                 "power_ok": power_ok,
+                "power_monitored": SCEN["plug"] != "none",
                 "actuator_ok": not SCEN["actuator_fault"],
             },
         )
@@ -229,8 +239,12 @@ class H(BaseHTTPRequestHandler):
         STATE["actuator_fault"] = SCEN["actuator_fault"]
         # fan::limit() is null in manual mode: no thermostat, nothing overridden.
         STATE["limit"] = SCEN["limit"] if SCEN["limit"] != "none" and STATE["auto"] else None
+        # The latches are auto's too, so manual mode reports neither.
+        STATE["gas_by"] = SCEN["gas"] if SCEN["gas"] in ("voc", "nox") and STATE["auto"] else None
+        STATE["nox_ready"] = None if SCEN["gas"] == "absent" else SCEN["gas"] != "warming"
         mode = SCEN["plug"]
-        if mode == "none":
+        STATE["plug_on"] = mode != "none"
+        if mode in ("none", "silent"):
             STATE["plug"] = None
         elif mode == "bad":
             # The failure this exists to catch: commanded off, meter says full.
@@ -322,12 +336,25 @@ class H(BaseHTTPRequestHandler):
             raw = query["days"][0]
             if not raw.isdigit() or not (1 <= int(raw) <= 60):
                 return self._json(400, {"error": "days must be 1-60"})
-        body = (
-            "epoch,temp_c,rh,hpa,outside_f,speed,batt_v,chg,"
-            "watts,voc_raw,nox_raw,voc,nox\n"
-            "1786425931,24.00,40.0,999.9,73.2,9,4.20,1,20.3,30125,17004,93,1\n"
-        )
-        return self._send(200, body, "text/csv")
+        return self._send(200, CSV_HEADER + CSV_ROW, "text/csv")
+
+    def _reply(self, reply: Reply, ctype: str) -> None:
+        code, body = reply
+        if isinstance(body, str):
+            return self._send(code, body, ctype)
+        return self._json(code, body)
+
+    def _archive(self, _query: Query) -> None:
+        return self._json(*archive())
+
+    def _minute(self, query: Query) -> None:
+        return self._reply(minute(query.get("day", [""])[0]), "text/csv")
+
+    def _month(self, query: Query) -> None:
+        return self._reply(month(query.get("month", [""])[0]), "text/csv")
+
+    def _events_file(self, query: Query) -> None:
+        return self._reply(events(query.get("part", [None])[0]), "text/plain")
 
     # --- writes -----------------------------------------------------------
     def _set(self, query: Query) -> None:
@@ -349,6 +376,7 @@ class H(BaseHTTPRequestHandler):
         "gason": ("gas_on", int),
         "gasspd": ("gas_spd", int),
         "gasvoc": ("gas_voc", int),
+        "gasnox": ("gas_nox", int),
         "ckwh": ("cost_kwh", float),
         "auto": ("auto", int),
         "max": ("auto_max", int),
@@ -359,6 +387,7 @@ class H(BaseHTTPRequestHandler):
         "floorf": ("floor_f", float),
         "starton": ("start_on", int),
         "startf": ("start_f", float),
+        "winter": ("winter", int),
     }
 
     # The ranges handle_config() enforces. Without these the mock happily
@@ -370,7 +399,8 @@ class H(BaseHTTPRequestHandler):
         "max": (1, 12),
         "min": (0, 12),
         "gasspd": (1, 12),
-        "gasvoc": (100, 500),
+        "gasvoc": (200, 500),
+        "gasnox": (3, 100),
         "ckwh": (0.01, 2.0),
         "onf": (0.5, 20.0),
         "offf": (0.0, 20.0),
@@ -378,10 +408,29 @@ class H(BaseHTTPRequestHandler):
         "floorf": (32.0, 100.0),
         "starton": (0, 1),
         "startf": (32.0, 120.0),
+        "winter": (0, 1),
     }
 
     # The on/off arguments: 0/1 on the wire, booleans in the state.
-    CONFIG_SWITCHES = ("auto", "gason", "flooron", "starton")
+    CONFIG_SWITCHES = ("auto", "gason", "flooron", "starton", "winter")
+
+    # What fan::set_winter() remembers: the setup the button replaced.
+    BEFORE_WINTER: dict[str, object] = {}
+
+    def _winter(self, on: bool) -> None:
+        """fan::set_winter(): on swaps in auto with both limits, off undoes it."""
+        if on == STATE["winter"]:
+            return
+        if on:
+            keep = ("auto", "floor_on", "start_on", "speed")
+            self.BEFORE_WINTER.update({k: STATE[k] for k in keep})
+            STATE.update(winter=True, auto=True, floor_on=True, start_on=True)
+            return
+        before = self.BEFORE_WINTER
+        # Auto already off: the fan was taken over by hand since, so leave it.
+        if STATE["auto"] and not before["auto"]:
+            STATE.update(auto=False, speed=before["speed"])
+        STATE.update(winter=False, floor_on=before["floor_on"], start_on=before["start_on"])
 
     def _config(self, query: Query) -> None:
         updates: dict[str, object] = {}
@@ -401,7 +450,12 @@ class H(BaseHTTPRequestHandler):
                 if not (lo <= value <= hi):
                     return self._json(400, {"error": f"bad {arg}"})
             updates[key] = bool(value) if arg in self.CONFIG_SWITCHES else value
+        if "winter" in updates:
+            self._winter(bool(updates.pop("winter")))
         STATE.update(updates)
+        # Winter mode promises both limits, so losing either one ends it.
+        if not (STATE["floor_on"] and STATE["start_on"]):
+            STATE["winter"] = False
         STATE["uptime_s"] += 1
         return self._json(200, STATE)
 
@@ -459,6 +513,8 @@ class H(BaseHTTPRequestHandler):
         "mqtt_pass",
         "lat",
         "lon",
+        "ha_url",
+        "ha_token",
     )
 
     def _provision(self, query: Query) -> None:
@@ -475,6 +531,8 @@ class H(BaseHTTPRequestHandler):
             "mqtt_pass": 64,
             "lat": 16,
             "lon": 16,
+            "ha_url": 79,
+            "ha_token": 256,
         }
         for k, v in given.items():
             if k == "mqtt_port":
@@ -482,12 +540,14 @@ class H(BaseHTTPRequestHandler):
                     return self._json(400, {"error": "bad mqtt_port"})
             elif len(v) > caps[k] or (k == "ssid" and not v):
                 return self._json(400, {"error": f"bad {k}"})
+            elif k == "ha_url" and v and not v.startswith("http://"):  # NOSONAR - see net/ha_url.h
+                return self._json(400, {"error": f"bad {k}"})
         # Mirror what the device would come back reporting after its reboot;
-        # passwords are stored nowhere and echoed nowhere, same as the firmware.
+        # secrets are stored nowhere and echoed nowhere, same as the firmware.
         host, _, port = DEVICE["broker"].rpartition(":")
         DEVICE["ssid"] = given.get("ssid", DEVICE["ssid"])
         DEVICE["broker"] = f"{given.get('mqtt_host', host)}:{given.get('mqtt_port', port)}"
-        for k in ("mqtt_user", "lat", "lon"):
+        for k in ("mqtt_user", "lat", "lon", "ha_url"):
             if k in given:
                 DEVICE[k] = given[k]
         return self._json(200, {"ok": True, "note": "rebooting with the new credentials"})
@@ -533,7 +593,7 @@ class H(BaseHTTPRequestHandler):
         watts: list[float | None] = []
         cls: list[int] = []
         for i in range(60):
-            if SCEN["plug"] == "none":
+            if SCEN["plug"] in ("none", "silent"):
                 watts.append(None)
                 cls.append(0)
             elif cycling:
@@ -561,6 +621,10 @@ class H(BaseHTTPRequestHandler):
         "/api/boots": _boots,
         "/api/display": _display,
         "/download.csv": _csv,
+        "/api/archive": _archive,
+        "/minute.csv": _minute,
+        "/month.csv": _month,
+        "/events.log": _events_file,
         # Reads, but token-guarded: a core dump is a RAM snapshot and RAM holds
         # the token, the WiFi PSK and the MQTT password. See handle_crash().
         "/api/crash": _needs_token,

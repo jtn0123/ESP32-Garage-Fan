@@ -21,10 +21,20 @@ const speedWord = (n: number): string => (n > 0 ? `speed ${n}` : 'off');
 /** "keeps the fan off" / "keeps the fan at speed 2" -- the rest speed as a phrase. */
 const restPhrase = (s: DeviceState): string => (s.auto_min > 0 ? `at speed ${s.auto_min}` : 'off');
 
+/**
+ * The gas floor only ever RAISES the thermostat's speed (fan_apply_gas_floor),
+ * so it is the reason only while the fan sits at or under the boost speed.
+ * Above it the thermostat is venting on its own and the boost is moot.
+ */
+export const gasInCharge = (s: DeviceState): boolean =>
+  s.gas_by !== null && s.speed > 0 && s.speed <= s.gas_spd;
+
 /** The low limit is holding the fan at rest. Needs only the garage reading. */
 function floorReason(s: DeviceState, garage: number | null): string {
   const resume = deg(s.floor_f + FLOOR_RESUME_F);
-  const gas = s.gas_active ? ' The gas boost is still running the fan for bad air.' : '';
+  const gas = s.gas_by
+    ? ` The gas boost is still running the fan for ${s.gas_by === 'nox' ? 'exhaust' : 'bad air'}.`
+    : '';
   if (garage !== null && garage > s.floor_f) {
     return `Garage is ${garage.toFixed(1)}°F, just above your ${deg(s.floor_f)} low limit — auto waits for ${resume} before venting again, so the fan does not chatter at the limit.${gas}`;
   }
@@ -56,11 +66,18 @@ function gapReason(s: DeviceState, delta: number): string {
 export function liveReason(s: DeviceState, garage: number | null): string {
   // Before the no-outdoor-reading case: the low limit needs only the garage.
   if (s.auto && s.limit === 'floor') return floorReason(s, garage);
-  if (garage === null || s.outside_f === null) {
-    return 'No outdoor reading yet — auto holds the last speed rather than guessing. The fan fetches the outside temperature from open-meteo every 10 minutes.';
-  }
   if (!s.auto) {
-    return `Auto is off — the fan is at ${speedWord(s.speed)} because you set it by hand. Turn auto back on to let the differential drive it again.`;
+    const winter = s.winter ? ' Winter mode is waiting: its limits only work in auto.' : '';
+    return `Auto is off — the fan is at ${speedWord(s.speed)} because you set it by hand. Turn auto back on to let the differential drive it again.${winter}`;
+  }
+  if (gasInCharge(s)) {
+    return `${s.gas_by === 'nox' ? 'Exhaust in the air' : 'Bad air'}: the gas boost is holding the fan at ${speedWord(s.speed)}, whatever the temperatures say. It lets go once the air clears, though never before 15 minutes of running.`;
+  }
+  if (garage === null) {
+    return 'No garage reading — auto holds the last speed rather than guessing. It carries on by itself once the sensor answers.';
+  }
+  if (s.outside_f === null) {
+    return 'No outdoor reading yet — auto holds the last speed rather than guessing. The fan fetches the outside temperature from open-meteo every 10 minutes.';
   }
   const delta = garage - s.outside_f;
   if (s.limit === 'start') {

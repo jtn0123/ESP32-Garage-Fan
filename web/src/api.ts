@@ -5,6 +5,8 @@
 // the render and showing up as NaN three functions later.
 
 import type {
+  ApiError,
+  Archive,
   Boots,
   DeviceInfo,
   DeviceState,
@@ -14,11 +16,40 @@ import type {
   Stats,
 } from './types.js';
 
+/**
+ * The controller answered, and the answer was no. `reason` is the firmware's
+ * own words ("PWM command failed"), empty when the body carried none. The
+ * status stays in the message: loadHistory tells a 503 apart by it.
+ */
+export class ApiFailure extends Error {
+  readonly status: number;
+  readonly reason: string;
+
+  constructor(url: string, status: number, reason: string) {
+    super(`${url} -> ${status}`);
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+/** Why a request failed, in words for the page. */
+export function failureReason(err: unknown): string {
+  if (err instanceof ApiFailure) return err.reason || `the controller answered ${err.status}`;
+  // Everything else happened before an answer: a timeout, or no network.
+  return 'no answer from the controller';
+}
+
+/** Throw what the controller said, in its own words where it used any. */
+async function refuse(url: string, res: Response): Promise<never> {
+  const body = (await res.json().catch(() => null)) as Partial<ApiError> | null;
+  throw new ApiFailure(url, res.status, typeof body?.error === 'string' ? body.error : '');
+}
+
 async function json<T>(url: string, method: 'GET' | 'POST' = 'GET', init: RequestInit = {}): Promise<T> {
   // Timeout so a device that drops off the network mid-request fails the
   // call (and the poll retries) instead of holding a pending fetch forever.
   const res = await fetch(url, { ...init, method, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+  if (!res.ok) await refuse(url, res);
   return (await res.json()) as T;
 }
 
@@ -50,6 +81,20 @@ export const getHistory = (days: number): Promise<History> =>
  */
 export const getBoots = (days: number): Promise<Boots> =>
   json<Boots>(`/api/boots?days=${days}`);
+
+/** What the card holds beyond the charts' range. */
+export const getArchive = (): Promise<Archive> => json<Archive>('/api/archive');
+
+/**
+ * One whole file off the card. Its own timeout: half a megabyte of event log
+ * is about ten seconds at the speed the controller can read and send it, and
+ * the 10 s every other call gets would cut it off.
+ */
+export async function getFile(url: string): Promise<Blob> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  if (!res.ok) await refuse(url, res);
+  return res.blob();
+}
 
 /**
  * Every command endpoint answers with the new state, so the UI never guesses.

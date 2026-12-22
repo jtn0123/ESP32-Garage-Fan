@@ -217,25 +217,30 @@ describe('the PLUG status bit', () => {
   };
 
   it('says CYCLING with the flip count, and goes red', () => {
-    expect(plugBit(plug)).toBe('45.1 W · CYCLING ×5');
-    expect(plugColour(plug)).toBe('#e0a9a9');
+    expect(plugBit(plug, true)).toBe('45.1 W · CYCLING ×5');
+    expect(plugColour(plug, true)).toBe('#e0a9a9');
   });
 
   it('names the speed the draw implies when the meter disagrees', () => {
     // Not the volts: "45.1 W · looks like speed 12" is the sentence the
     // 2026-08-20 night needed, and nothing said it.
-    expect(plugBit({ ...plug, cycling: false })).toBe('45.1 W · looks like speed 12');
+    expect(plugBit({ ...plug, cycling: false }, true)).toBe('45.1 W · looks like speed 12');
   });
 
   it('reads watts and volts when the fan is steady', () => {
     const ok = {
       ...plug, verdict: 1 as const, cycling: false, flips: 0, w: 20.3, implied_spd: 9,
     };
-    expect(plugBit(ok)).toBe('20.3 W · 120.9 V');
-    expect(plugColour(ok)).not.toBe('#e0a9a9');
+    expect(plugBit(ok, true)).toBe('20.3 W · 120.9 V');
+    expect(plugColour(ok, true)).not.toBe('#e0a9a9');
   });
 
-  it('treats no meter as absence, not a fault', () => {
-    expect(plugBit(null)).toBe('no meter');
+  it('tells a meter nobody set up from one that does not answer', () => {
+    // Both arrive as plug: null, and used to read alike -- which is how a
+    // release image could drop the meter without the page saying a word.
+    expect(plugBit(null, false)).toBe('no meter set up');
+    expect(plugBit(null, true)).toBe('meter not answering');
+    expect(plugColour(null, true)).not.toBe(plugColour(null, false));
+    expect(plugColour(null, true)).not.toBe('#e0a9a9'); // not a measured fault
   });
 });

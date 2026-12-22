@@ -19,6 +19,9 @@
 /** fan/auto_logic.h::fan_limit_name -- the low limit or the start gate. */
 export type AutoLimit = 'floor' | 'start';
 
+/** fan/gas_boost.h::cause -- exhaust, or bad air in general. */
+export type GasCause = 'nox' | 'voc';
+
 /** GET /api/state -- also the payload pushed over SSE on port 8081. */
 export interface DeviceState {
   actuator_fault?: boolean; // driver rejected a PWM command; no RPM feedback
@@ -38,6 +41,11 @@ export interface DeviceState {
   floor_f: number;
   start_on: boolean;
   start_f: number;
+  /**
+   * Winter mode (fan/control.h::set_winter): auto with both limits on, from
+   * one button. Stays true while the fan is held by hand, when `auto` is false.
+   */
+  winter: boolean;
   /**
    * Which limit is overriding the differential right now (the latest 30 s
    * auto tick), or null when the differential is deciding -- or auto is off.
@@ -69,18 +77,28 @@ export interface DeviceState {
   ip: string;
   /**
    * The Tapo watt meter on the fan's supply, polled out of Home Assistant by
-   * the firmware (net/plug) -- the fan link's only feedback. Null when the
-   * poller is disabled (no HA credentials baked) or has never read.
+   * the firmware (net/plug) -- the fan link's only feedback. Null when no
+   * meter is set up, or it has not answered for two minutes; plug_on says which.
    */
   plug: PlugState | null;
-  /** Gas boost: in auto mode a high VOC index forces a minimum speed. */
+  /** A Home Assistant address and token are stored, so the meter is polled. */
+  plug_on: boolean;
+  /** Gas boost: in auto mode bad air (either index) forces a minimum speed. */
   gas_on: boolean;
-  /** The floor speed enforced while the VOC latch holds (1-12). */
+  /** The floor speed enforced while either latch holds (1-12). */
   gas_spd: number;
-  /** VOC index that latches the boost (release is 50 below, floor 100). */
+  /** VOC index that latches the boost (release is 100 below). */
   gas_voc: number;
-  /** True while the latch is holding the floor right now. */
-  gas_active: boolean;
+  /** NOx index that latches it: car exhaust. Releases back at normal (1-2). */
+  gas_nox: number;
+  /** Which trigger is holding the floor right now, or null when neither is. */
+  gas_by: GasCause | null;
+  /**
+   * False for the first 45 minutes or so after a restart, while the sensor's
+   * NOx index climbs and falls by itself; the exhaust trigger waits for it.
+   * Null when there is no gas sensor answering, so neither trigger can act.
+   */
+  nox_ready: boolean | null;
   /** Fan watt-hours since local midnight (measured watts when available). */
   wh_today: number;
   /** Electricity price, $/kWh — display math for the cost readouts. */
@@ -144,6 +162,7 @@ export interface DeviceInfo {
   mqtt_user: string; // never the password -- the provisioning form pre-fills from these
   lat: string; // weather coordinates as stored ("" = weather poller off)
   lon: string;
+  ha_url: string; // Home Assistant, for the watt meter ("" = no meter). Never the token
   topic_set: string;
   period_us: number; // PWM frame, measured: 9934
   sample_s: number;
@@ -212,10 +231,8 @@ export interface Boots {
 }
 
 /**
- * The 4xx body every endpoint sends for a malformed request. api.ts throws
- * on non-2xx before parsing, so the console never sees this shape -- it is
- * declared for the wire contract (the firmware emits it) and for anyone
- * driving the API by hand.
+ * The body every endpoint sends with a refusal, 4xx or 5xx. api.ts carries
+ * `error` on the ApiFailure it throws, so the page can say why.
  */
 export interface ApiError {
   error: string;
@@ -356,6 +373,20 @@ export interface Health {
   auto: boolean;
   inside_fresh: boolean;
   outside_fresh: boolean;
-  power_ok: boolean;
+  power_ok: boolean; // also true with no meter; see power_monitored
+  power_monitored: boolean; // false: nothing is checking the fan obeys
   actuator_ok: boolean;
+}
+
+/**
+ * GET /api/archive -- what the card holds beyond the charts' 60 days. The
+ * lists come in the card's own order, not sorted.
+ */
+export interface Archive {
+  /** YYYYMMDD of the oldest one-minute file (/minute.csv?day=), null if none. */
+  first_day: string | null;
+  /** YYYYMM of every five-minute file (/month.csv?month=). */
+  months: string[];
+  /** Finished event logs (/events.log?part=): YYYYMMDD, YYYYMMDD-N, or "old". */
+  logs: string[];
 }

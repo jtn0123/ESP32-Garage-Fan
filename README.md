@@ -24,19 +24,37 @@ cable into a computer: the fan drives 5 V out on VBUS.
   rests the fan the moment the garage cools to it (restarting only 1.5 °F
   above it), and a **start point** below which auto leaves the garage alone.
   Each has its own switch; with both on (say 64 / 74 °F) the fan vents a warm
-  garage from 74 down to 64 and then stays off.
+  garage from 74 down to 64 and then stays off. The **Winter** button on the
+  main page switches on auto and both limits together (`/api/config?winter=1`)
+  and, pressed again, puts the previous setup back.
+- **Gas boost** — in auto, bad air runs the fan at a set speed (6) whatever the
+  temperatures say, winter limits included, for at least 15 minutes and until
+  the air clears. Two triggers, each with its own setting under Settings → Auto
+  mode: **exhaust** (NOx index 5; clean air reads 1) and **bad air** (VOC index
+  250, never below 200; 100 is this garage's own average). The exhaust trigger
+  starts watching about 45 minutes after a restart, because the sensor's NOx
+  reading climbs past 5 by itself while it settles
+- **Records kept for good** on the microSD card, under Settings → Device →
+  Older data: one row per minute with the average, lowest and highest of every
+  reading and why the fan was running (one file per day, about 50 MB a year);
+  the five-minute rows behind the charts, by month; and every event log, not
+  only the last ten days
 - **Update check** — the console asks GitHub Releases whether a newer tag
   exists and links the `.bin`; the controller itself never talks to the
   internet, so there is no TLS stack on the device
 - **HTTP API** — reads are `GET`: `/api/state`, `/api/device` (duty table,
-  identity, broker), `/api/history?days=1|7|30`, `/api/stats`. Writes are
+  identity, broker), `/api/history?days=1|7|30`, `/api/stats`. Files off the
+  card: `/api/archive` lists them, then `/minute.csv?day=YYYYMMDD`,
+  `/month.csv?month=YYYYMM`, `/events.log` and `/events.log?part=NAME`. Writes are
   **`POST` only** — `/api/set?speed=0..12`, `/api/config`, `/api/raw`,
   `/api/restart`, `/api/sdformat`, `/api/sdpurge` — and they additionally
   refuse a request carrying a foreign `Origin`, since a cross-origin HTML form
   can `POST` without a preflight. Requests with no `Origin` at all (curl, the
   deploy script) are allowed, so add `-X POST` and nothing else
 - **MQTT** — `garage/fan/set` / `garage/fan/state` / `garage/fan/availability`,
-  retained commands resume after power loss
+  retained. The fan keeps its own speed through a power cut or a broker outage
+  and writes it back over the retained command when it reconnects, so a command
+  left on the broker while the fan was away is dropped, not obeyed late
 - **OTA updates** — `POST /update with X-Fan-Token`, written to the inactive A/B
   slot; an image is confirmed only after it reaches the broker, and an
   unconfirmed image rolls back automatically after three failed boots
@@ -66,8 +84,9 @@ temperature readings must also be fresh. Otherwise it returns HTTP **503**
 with `status: "down"`; the `mqtt`, `confirmed`, `auto`, `inside_fresh`,
 `outside_fresh`, `power_ok` and `actuator_ok` flags identify the failing dependency. An enabled
 power meter must have a reading no more than 120 seconds old and report neither
-a power disagreement nor cycling. Manual mode does not require temperature
-data. The check reads cached state, performs no sensor or
+a power disagreement nor cycling. With no meter set up `power_ok` stays true and
+`power_monitored` is false: the fan is not being checked. Manual mode does not
+require temperature data. The check reads cached state, performs no sensor or
 network requests, and needs no password. Missing SD storage or an optional
 barometer does not make the controller unavailable.
 
@@ -156,6 +175,14 @@ WiFi/MQTT credentials come from a gitignored `.env` at the repo root (copy
 `.env.example`), which `scripts/gen_device_header.py` turns into
 `src/generated_config.h` during the build. A clone without `.env` builds with
 empty credentials — `make deploy` refuses to ship such an image.
+
+The board keeps its own copy in NVS, and that copy wins. The compiled values
+only fill in a board that has none yet, so a published release image, which
+carries no credentials, runs on a board that has been set up once. This covers
+the watt meter too: `HA_URL` and `HA_TOKEN` in `.env` seed it, and afterwards
+the Home Assistant address and token are changed under Settings › Network ›
+Connection. The address must be plain `http://`, so the token crosses your
+network unencrypted.
 
 Privileged requests use the `X-Fan-Token` header. Provisioning passwords and
 new tokens belong in POST form bodies. Never put credentials in a URL.

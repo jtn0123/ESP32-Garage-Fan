@@ -267,6 +267,24 @@ test('the DRAW cell shows the measured watts, not the estimate', async ({ page }
   await expect(page.locator('#stats')).toContainText('20.3 W · 120.9 V');
 });
 
+test('a meter that stops answering takes its reading off the page', async ({ page }) => {
+  await openConsole(page);
+  await page.request.post('/api/set?speed=9');
+  await expect(page.locator('#mW')).toHaveText('20.3 W', { timeout: 15_000 });
+  await scen(page, { plug: 'silent' });
+  await page.reload();
+  await expect(page.locator('#stats')).toContainText('meter not answering');
+  await expect(page.locator('#mW')).not.toHaveText('20.3 W');
+  await expect(page.locator('#mW')).toHaveAttribute('title', 'estimated from the speed');
+});
+
+test('a dead garage sensor shows no temperature, not the last logged one', async ({ page }) => {
+  await page.route('**/api/sensors', (route) => route.fulfill({ json: { ok: false } }));
+  await page.goto('/'); // not openConsole: it waits for the very reading this removes
+  await expect.poll(() => inkedColumns(page, 'cv_t'), { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(page.locator('#tT')).toHaveText('–');
+});
+
 test('a plug disagreement raises the warning banner', async ({ page }) => {
   await scen(page, { plug: 'bad' });
   await openConsole(page);
@@ -313,9 +331,50 @@ test('no meter means the estimate and no banner, not a crash', async ({ page }) 
   await scen(page, { plug: 'none' });
   await openConsole(page);
   await expect(page.locator('#plugwarn')).toBeHidden();
-  await expect(page.locator('#stats')).toContainText('no meter');
+  await expect(page.locator('#stats')).toContainText('no meter set up');
   // The estimate path still fills DRAW from /api/stats.
   await expect(page.locator('#mW')).toHaveText(/W$/);
+});
+
+test('a meter that was set up and never answers says so', async ({ page }) => {
+  await scen(page, { plug: 'silent' });
+  await openConsole(page);
+  await expect(page.locator('#stats')).toContainText('meter not answering');
+  await expect(page.locator('#plugwarn')).toBeHidden();
+  const health = await page.request.get('/health');
+  expect(await health.json()).toMatchObject({ power_ok: false, power_monitored: true });
+});
+
+/**
+ * A command the controller refuses. The page used to do nothing at all: the
+ * button was pressed, the speed did not change, and nobody was told.
+ */
+test('a refused speed says why, and the next one that works clears it', async ({ page }) => {
+  await openConsole(page);
+  const line = page.locator('#cmdmsg');
+  await expect(line).toHaveAttribute('role', 'status');
+  await expect(line).toBeEmpty();
+  await page.route('**/api/set?*', (r) =>
+    r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"PWM command failed"}' }));
+  await page.locator('#boff').click();
+  await expect(line).toHaveText('could not turn the fan off: PWM command failed');
+  await expect(line).toBeInViewport();
+  // And the page still shows the speed the fan is really at.
+  await expect(page.locator('#boff')).not.toHaveClass(/on/);
+  await page.unroute('**/api/set?*');
+  await page.locator('#boff').click();
+  await expect(page.locator('#boff')).toHaveClass(/on/);
+  await expect(line).toBeEmpty();
+});
+
+test('a setting that never reached the controller is reported in Settings too', async ({ page }) => {
+  await openConsole(page);
+  await page.route('**/api/config', (r) => r.abort());
+  await page.locator('#bauto').click();
+  await expect(page.locator('#cmdmsg')).toHaveText(/^could not switch auto (on|off): no answer from the controller$/);
+  await page.locator('#nav').click();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator('#cmdmsg')).toBeInViewport();
 });
 
 /**
@@ -359,4 +418,39 @@ test('a console opened cold against a dead controller says so', async ({ page })
   await expect(page.locator('body')).toHaveClass(/offline/);
   // And it must not claim a reading it never had.
   await expect(page.locator('#stamp')).not.toHaveText('NOW');
+});
+
+test('exhaust is named as the reason the fan runs', async ({ page }) => {
+  await page.request.post('/api/config?auto=1');
+  await page.request.post('/api/set?speed=6');
+  await scen(page, { gas: 'nox' });
+  await openConsole(page);
+  await expect(page.locator('#fhw')).toHaveText('GAS BOOST');
+  await expect(page.locator('#fhdet')).toHaveText('EXHAUST');
+  await expect(page.locator('#reason')).toContainText('Exhaust in the air');
+  await expect(page.locator('#stats')).toContainText('BOOSTING ≥6 · exhaust');
+});
+
+test('the exhaust trigger says it is not watching yet after a restart', async ({ page }) => {
+  await scen(page, { gas: 'warming' });
+  await openConsole(page);
+  await expect(page.locator('#stats')).toContainText('NOx warming up');
+  await page.locator('#nav').click();
+  await expect(
+    page.locator('#groups .grow', { hasText: 'Gas boost · exhaust trigger' }),
+  ).toContainText('Not watching yet');
+  // With no sensor there is nothing to wait for, and the page must not promise it.
+  await scen(page, { gas: 'absent' });
+  await page.reload();
+  await expect(page.locator('#stats')).toContainText('no gas sensor');
+});
+
+test('older data says so when there is no card', async ({ page }) => {
+  await scen(page, { card: 'false' });
+  await openConsole(page);
+  await page.locator('#nav').click();
+  const msg = page.locator('#archmsg');
+  await expect(msg).toHaveText('could not list the card: sd card not mounted');
+  await page.getByRole('button', { name: 'download one minute' }).click();
+  await expect(msg).toHaveText('could not download it: sd card not mounted');
 });

@@ -190,6 +190,38 @@ static void test_gas_boost_full_story() {
 
 // ------------------------------------------------------------- min-run dwell
 
+static void test_exhaust_runs_the_dwell_out_and_then_waits_for_clean_air() {
+  // An engine start at 30 s ticks: clean air reads 1, the engine runs, and the
+  // index is back under the trigger long before the exhaust is gone.
+  const uint16_t dwell = fan_min_run_ticks(30000);
+  TEST_ASSERT_EQUAL(30, dwell);
+  bool high = false;
+  uint16_t run = 0;
+  const auto tick = [&](int nox) { return fan_gas_floor(nox, &high, kFanNoxDefaults, &run, dwell); };
+  TEST_ASSERT_EQUAL(0, tick(1));
+  TEST_ASSERT_EQUAL(0, tick(4));
+  TEST_ASSERT_EQUAL(6, tick(5));
+  for (int i = 0; i < 29; i++) TEST_ASSERT_EQUAL(6, tick(1));  // gone at once, still 15 min
+  TEST_ASSERT_EQUAL(0, tick(1));
+  tick(9);
+  for (int i = 0; i < 100; i++) TEST_ASSERT_EQUAL(6, tick(3));  // not clean yet
+  TEST_ASSERT_EQUAL(0, tick(2));
+}
+
+static void test_why_names_what_decided_the_speed() {
+  const FanLimit none = FanLimit::kNone;
+  TEST_ASSERT_EQUAL_STRING("vent", fan_auto_why(nullptr, 6, 9, false, true, none));
+  TEST_ASSERT_EQUAL_STRING("rest", fan_auto_why(nullptr, 6, 0, false, false, none));
+  TEST_ASSERT_EQUAL_STRING("floor", fan_auto_why(nullptr, 6, 0, false, false, FanLimit::kFloor));
+  TEST_ASSERT_EQUAL_STRING("start", fan_auto_why(nullptr, 6, 0, false, false, FanLimit::kStart));
+  TEST_ASSERT_EQUAL_STRING("hold", fan_auto_why(nullptr, 6, 0, true, false, none));
+  // Gas is the reason over a resting thermostat or a limit, not over a vent
+  // that already runs faster.
+  TEST_ASSERT_EQUAL_STRING("nox", fan_auto_why("nox", 6, 0, false, false, FanLimit::kFloor));
+  TEST_ASSERT_EQUAL_STRING("voc", fan_auto_why("voc", 6, 0, true, false, none));
+  TEST_ASSERT_EQUAL_STRING("vent", fan_auto_why("nox", 6, 9, false, true, none));
+}
+
 static void test_min_run_blocks_early_thermostat_release() {
   // Engage, then drop straight through the release threshold: the latch must
   // hold until the dwell is served, then release on the very next tick.
@@ -472,6 +504,8 @@ int main(int, char**) {
   RUN_TEST(test_gas_floor_disabled_clears_latch);
   RUN_TEST(test_gas_floor_merges_under_thermostat);
   RUN_TEST(test_gas_boost_full_story);
+  RUN_TEST(test_exhaust_runs_the_dwell_out_and_then_waits_for_clean_air);
+  RUN_TEST(test_why_names_what_decided_the_speed);
   RUN_TEST(test_min_run_blocks_early_thermostat_release);
   RUN_TEST(test_min_run_does_not_delay_engage);
   RUN_TEST(test_min_run_blocks_early_gas_release);

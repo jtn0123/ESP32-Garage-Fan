@@ -62,8 +62,8 @@ void log_sample(time_t now, float t, float h, float p, float out_f, int speed, f
                 float w_min, float w_max);
 
 /**
- * Append one flight-recorder line (newline added) to /events.log, rotating
- * to /events.old at ~512 KB. False -- and the mount dropped, like
+ * Append one flight-recorder line (newline added) to /events.log, which moves
+ * to /logs/<date>.log at ~512 KB and is kept. False -- and the mount dropped, like
  * log_sample -- when the write fails.
  */
 bool append_event_line(const char* line);

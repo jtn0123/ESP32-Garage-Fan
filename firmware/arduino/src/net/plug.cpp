@@ -12,7 +12,8 @@
 #include <cstring>
 
 #include "config.h"
-#include "generated_config.h"
+#include "net/creds.h"
+#include "net/ha_url.h"
 #include "net/mqtt_link.h"
 #include "fan/control.h"
 #include "net/plug_cycle.h"
@@ -36,6 +37,10 @@ constexpr float kBaselineW[13] = {1.4f, 3.7f, 4.8f, 7.0f, 7.6f, 10.0f, 12.5f,  /
 constexpr uint32_t kPollMs = 15000;
 constexpr uint32_t kFirstPollDelayMs = 25000;  // let WiFi/MQTT/SD settle first
 constexpr uint32_t kStaleMs = 60000;
+/** Past this the reading is dropped, so nothing can show it as the draw now. */
+constexpr uint32_t kForgetMs = 120000;
+/** Failed polls in a row before the meter counts as gone. */
+constexpr uint8_t kFailsToReport = 4;
 /** A verdict needs the speed to have been steady this long: spin-up and
  *  spin-down take seconds, and the plug's sensor lags tens more. */
 constexpr uint32_t kSettleMs = 90000;
@@ -49,6 +54,9 @@ bool g_ever_read = false;
 int g_speed_seen = -99;
 uint32_t g_speed_since_ms = 0;
 int g_verdict = 0;
+// What the retained alert last said, so it is replaced when it stops being true.
+enum class Alert : uint8_t { kUnknown, kOk, kDisagree, kCycling };
+Alert g_alert_said = Alert::kUnknown;
 int g_bad_streak = 0;
 uint8_t g_fetch_fails = 0;  // consecutive failed polls; the module that exists
                             // to catch silent faults must not fail silently
@@ -172,25 +180,13 @@ void on_cycle_event(CycleEvent ev, int speed) {
 
 /** GET one entity's "state" as a float; NAN on any failure. */
 float fetch_state(const char* entity) {
-  // HA_URL is baked as e.g. "http://10.27.27.27:8123"; split host and port.
-  const char* url = HA_URL;
-  if (strncmp(url, "http://", 7) == 0)
-    url += 7;
-  char host[64];
-  uint16_t port = 8123;
-  const char* colon = strchr(url, ':');
-  if (colon) {
-    const size_t hl = colon - url < 63 ? static_cast<size_t>(colon - url) : 63;
-    memcpy(host, url, hl);
-    host[hl] = '\0';
-    port = static_cast<uint16_t>(atoi(colon + 1));
-  } else {
-    snprintf(host, sizeof(host), "%s", url);
-  }
+  ha_url::Endpoint ha;
+  if (!ha_url::parse(creds::ha_url(), &ha))
+    return NAN;
 
   WiFiClient net;
   net.setTimeout(5000);
-  if (!net.connect(host, port))
+  if (!net.connect(ha.host, ha.port))
     return NAN;
   // The token rides as a %s ARGUMENT: pasted into the format string, a '%'
   // inside it would become a conversion specifier reading arguments that
@@ -198,7 +194,7 @@ float fetch_state(const char* entity) {
   net.printf(
       "GET /api/states/%s HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\n"
       "Connection: close\r\n\r\n",
-      entity, host, HA_TOKEN);
+      entity, ha.host, creds::ha_token());
   char buf[1024];
   size_t n = 0;
   const uint32_t t0 = millis();
@@ -265,9 +261,11 @@ void judge() {
     // alert too, or a stale "plug_disagree" keeps speaking for a meter that
     // stopped answering. It becomes "unknown", not "ok": silence is not
     // agreement.
+    // The same goes for "ok" once the readings stop. A speed change merely
+    // settling keeps its last word, or every step would publish twice.
     const bool was_disagree = g_verdict == -1;
     g_verdict = 0;
-    if (was_disagree)
+    if (was_disagree || (!fresh && g_alert_said == Alert::kOk))
       publish_current_alert();
     return;
   }
@@ -302,37 +300,46 @@ void judge() {
     if (!quiet) {
       eventlog::log("plug", "agree again speed=%d measured=%.1fW(~sp%d)", speed, g_watts,
                     implied_speed(g_watts));
-      publish_current_alert();
     }
   }
   g_verdict = next;
+  if (next == 1 && !quiet && g_alert_said != Alert::kOk)
+    publish_current_alert();
 }
 
 }  // namespace
 
-bool enabled() { return HA_URL[0] != '\0' && HA_TOKEN[0] != '\0'; }
+bool enabled() { return creds::ha_url()[0] != '\0' && creds::ha_token()[0] != '\0'; }
 
 void tick() {
   if (!enabled() || WiFi.status() != WL_CONNECTED)
     return;
   const uint32_t now = millis();
-  if (g_ever_polled ? now - g_last_poll_ms < kPollMs : now < kFirstPollDelayMs)
+  // Each try at an absent Home Assistant can hold the loop for seconds, so a
+  // meter that has gone is asked half as often.
+  const uint32_t every = g_fetch_fails >= kFailsToReport ? 2 * kPollMs : kPollMs;
+  if (g_ever_polled ? now - g_last_poll_ms < every : now < kFirstPollDelayMs)
     return;
   g_last_poll_ms = now;
   g_ever_polled = true;
   const float w = fetch_state(FAN_PLUG_POWER_ENTITY);
   if (!isnan(w)) {
-    if (g_fetch_fails >= 4)
-      eventlog::log("plug", "HA reads resumed after %u failed polls", g_fetch_fails);
+    if (g_fetch_fails >= kFailsToReport)
+      eventlog::log("plug", "HA reads resumed");
     g_fetch_fails = 0;
     g_watts = w;
     g_volts = fetch_state(FAN_PLUG_VOLT_ENTITY);
     g_read_ms = millis();
     g_ever_read = true;
-  } else if (++g_fetch_fails == 4) {
+  } else {
     // One line at the threshold, not one per poll: enough to name the fault
-    // without turning a dead HA into a log flood.
-    eventlog::log("plug", "cannot read the watt meter from HA (4 consecutive polls)");
+    // without turning a dead HA into a log flood. The count stops there, or it
+    // would wrap and report the same outage again every hour or two.
+    if (g_fetch_fails < kFailsToReport && ++g_fetch_fails == kFailsToReport)
+      eventlog::log("plug", "cannot read the watt meter from HA (%u consecutive polls)",
+                    kFailsToReport);
+    if (g_ever_read && millis() - g_read_ms > kForgetMs)
+      g_ever_read = false;
   }
   judge();
 }
@@ -381,6 +388,7 @@ void alert_json(char* out, size_t cap) {
   if (g_cycle.cycling) {
     // Outranks the verdict: "cycling" is the more specific finding, and an
     // automation that only knew plug_disagree would see it flap every minute.
+    g_alert_said = Alert::kCycling;
     snprintf(out, cap,
              "{\"kind\":\"plug_cycling\",\"speed\":%d,\"flips\":%u,\"peak_w\":%.1f,"
              "\"trough_w\":%.1f}",
@@ -389,15 +397,18 @@ void alert_json(char* out, size_t cap) {
     return;
   }
   if (g_verdict == -1 && speed >= 0 && speed <= 12) {
+    g_alert_said = Alert::kDisagree;
     snprintf(out, cap,
              "{\"kind\":\"plug_disagree\",\"speed\":%d,\"expect_w\":%.1f,"
              "\"measured_w\":%.1f}",
              speed, kBaselineW[speed], g_ever_read ? g_watts : -1.0f);
   } else if (g_verdict == 1) {
+    g_alert_said = Alert::kOk;
     snprintf(out, cap, "{\"kind\":\"ok\"}");
   } else {
     // Verdict 0: stale reading, speed still settling, or no meter. Distinct
     // from ok so an automation can tell "verified fine" from "cannot say".
+    g_alert_said = Alert::kUnknown;
     snprintf(out, cap, "{\"kind\":\"unknown\"}");
   }
 }

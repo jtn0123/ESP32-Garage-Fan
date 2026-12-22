@@ -39,7 +39,7 @@ void log(const char* tag, const char* fmt, ...) {
   va_end(ap);
   char full[104];
   snprintf(full, sizeof(full), "%ld %lu %s %s", time_synced() ? (long)time(nullptr) : 0L,
-           (unsigned long)(millis() / 1000UL), tag, msg);
+           (unsigned long)uptime_s(), tag, msg);
   portENTER_CRITICAL(&g_mux);
   g_ring.append(full);
   portEXIT_CRITICAL(&g_mux);
