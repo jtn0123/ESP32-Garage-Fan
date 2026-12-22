@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "driver/gpio.h"
 #include "fan/auto_logic.h"
 #include "fan/winter.h"
 #include "soc/gpio_periph.h"
@@ -104,6 +105,15 @@ bool set_wave(uint16_t high_us) {
   return true;
 }
 
+// Auto let go, so what it was in the middle of is over. A latch kept across a
+// spell by hand would carry on that run when auto returns -- past the start
+// point, at a temperature that could not have started it.
+void forget_auto_run() {
+  g_auto_high = g_gas_high = false;
+  g_auto_run_ticks = g_gas_run_ticks = 0;
+  g_limit = FanLimit::kNone;
+}
+
 void save_winter() {
   if (g_prefs)
     g_prefs->putInt("winter", winter_pack(g_winter));
@@ -176,6 +186,7 @@ bool apply(int v, const char* source, bool manual) {
   // waveform does not change.
   if (manual && g_auto_on) {
     g_auto_on = false;
+    forget_auto_run();
     if (g_prefs)
       g_prefs->putBool("auto", false);
     Serial.println("auto mode off (manual override)");
@@ -270,10 +281,14 @@ void probe_pad(float* high_pct, uint32_t* transitions) {
   uint32_t edges = 0;
   uint32_t highs = 0;
   uint32_t n = 0;
-  int last = digitalRead(FAN_PWM_PIN);
+  // gpio_get_level, not digitalRead: the pin belongs to LEDC, so the Arduino
+  // call logs a warning per read. That cut the window to ~20 samples (readings
+  // of 54-68 % on a steady 62 %, and false MISMATCH lines) and filled the tape.
+  constexpr gpio_num_t kPin = static_cast<gpio_num_t>(FAN_PWM_PIN);
+  int last = gpio_get_level(kPin);
   const uint32_t t0 = micros();
   while (micros() - t0 < 30000) {
-    const int v = digitalRead(FAN_PWM_PIN);
+    const int v = gpio_get_level(kPin);
     highs += v;
     ++n;
     if (v != last) {
@@ -313,6 +328,8 @@ float release_f() { return g_auto_offf; }
 
 void set_auto(bool on) {
   g_auto_on = on;
+  if (!on)
+    forget_auto_run();
   if (g_prefs)
     g_prefs->putBool("auto", on);
   Serial.printf("auto mode %s\n", on ? "on" : "off");

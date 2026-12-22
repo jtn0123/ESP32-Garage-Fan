@@ -241,6 +241,30 @@ int main(int argc, char** argv) {
     assert(fan::winter_on() && !fan::auto_on());
     config("winter", "0");
     assert(!fan::winter_on() && !fan::auto_on() && fan::speed() == 4);
+  } else if (test == "auto-starts-over") {
+    // Venting from 75 F, taken over by hand, handed back at 68 F: under the
+    // start point, so the run from before must not carry on.
+    climate::garage_c = 24;
+    climate::yard_c = 0;
+    config("winter", "1");
+    for (int i = 0; i < 20; ++i)
+      fan::tick_auto();
+    assert(fan::speed() == fan::auto_max());
+    const auto by_hand = [] { fan::apply(3, "http", true); };
+    const auto switched_off = [] { fan::set_auto(false); };
+    for (int way = 0; way < 2; ++way) {
+      climate::garage_c = 24;
+      fan::set_auto(true);
+      for (int i = 0; i < 20; ++i)
+        fan::tick_auto();
+      assert(fan::speed() == fan::auto_max());
+      way ? by_hand() : switched_off();
+      climate::garage_c = 20;
+      fan::set_auto(true);
+      for (int i = 0; i < 20; ++i)
+        fan::tick_auto();
+      assert(fan::speed() == 0 && std::strcmp(fan::limit(), "start") == 0);
+    }
   } else if (test == "winter-limit-off") {
     for (const char* limit : {"flooron", "starton"}) {
       config("winter", "1");
