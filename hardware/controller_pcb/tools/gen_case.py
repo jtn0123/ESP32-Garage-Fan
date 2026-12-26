@@ -56,8 +56,8 @@ WALL = 2.3
 FLOOR = 2.4
 PLATE = 2.0  # the lid's front, under the faceplate
 BACK = -7.7  # outside of the back
-LID_TOP = 16.2  # outside of the lid's front, where the faceplate lies
-PLATE_T, RAISED = 1.2, 0.6  # the faceplate, and its letters: whole 0.2 mm layers
+LID_TOP = 16.5  # outside of the lid's front, where the faceplate lies
+PLATE_T, RAISED = 1.2, 0.8  # the faceplate, and its letters: whole 0.2 mm layers
 FRONT = LID_TOP + PLATE_T  # outside of the front
 SEAM = 0.7  # the lid's skirt stops this far above the base's rim: it must never touch first
 LIP, LIP_T, LIP_GAP = 1.6, 1.0, 0.3  # the base's inner lip: height, thickness, slack
@@ -78,7 +78,7 @@ BUTTONS = [spot(r) for r in ("SW1", "SW2", "SW3", "SW4")]  # AUTO, minus, plus, 
 SERVICE = [spot(r) for r in ("SW5", "SW6")]  # RESET, BOOT: a shorter cap
 LIGHTS = [spot("D3"), spot("D5")]  # fan, level with the four buttons; air quality, under it
 
-SCREW = 2.9  # M2.5 clearance hole
+SCREW = 3.2  # M2.5 clearance hole, wide enough for holes 0.3 mm out of place or undersize
 SCREW_HEAD = (5.0, 2.1)  # an M2.5 pan head, used at the back: diameter, height
 # Pockets for them, (diameter, depth). The heads must stay below the surface
 # even on a poor print, or the case would stand on them and not on its magnets.
@@ -152,7 +152,8 @@ GLASS = (  # the display's glass, from the wing frame
 )
 WINDOW_MARGIN = 0.75  # window edge beyond the picture area, at the inside face
 WINDOW_TAPER = 30  # degrees: wider at the front, for viewing at an angle
-GLASS_ROOM = 0.9  # between the display's glass and the lid, cut partly into the front
+GLASS_ROOM = 1.2  # between the display's glass and the lid, cut partly into the front.
+# The glass was never measured: this leaves room for tape under it and a poor print.
 # The clear pane lies in a shallow bed in the lid, on a ledge round the display
 # window. The faceplate covers its edge, so it needs no glue.
 PANE_BED, PANE_LEDGE = 0.6, 1.3  # depth; how far the bed reaches beyond the window
@@ -170,7 +171,7 @@ WORDS = [  # text, centre x, centre y
     for text, (x, _y), shift in zip(("AUTO", "-", "+", "OFF"), BUTTONS, WORD_SHIFT)
 ]
 WORDS += [
-    (text, x + 2.9 + lettering.width(text) / 2, y) for text, (x, y) in zip(("FAN", "AIR"), LIGHTS)
+    (text, x + 2.6 + lettering.width(text) / 2, y) for text, (x, y) in zip(("FAN", "AIR"), LIGHTS)
 ]
 GUIDE_Z = 8.2  # underside of the blocks that guide the button caps
 BORE, CAP_D, FLANGE_D, STEM_D = 6.8, 6.0, 7.8, 3.5
@@ -185,7 +186,7 @@ SLEEVE_D, SLEEVE_END = PIPE_HOLE + 2.0, 1.2
 # The air light's sleeve is open below this height on the side that faces the USB-C
 # socket, which it would almost touch. That side faces away from the fan light.
 SLEEVE_OPEN = (1.2, 4.0)  # how far from the rod's middle, and up to what height
-FLANGE_Z = (6.3, 7.3)  # 0.9 below the guide: slack so the lid never presses a switch
+FLANGE_Z = (6.7, 7.7)  # 0.5 below the guide: the lid never presses a switch, and little rattle
 PROUD, SUNK = 1.0, -1.0  # cap tops above the front: everyday buttons, RST and BOOT
 
 
@@ -285,6 +286,8 @@ def base(battery=False):
         body = body.cut(cyl(x, y, BACK_HEAD[0], back, seat))
     for x, y in MAGNETS:
         body = body.cut(cyl(x, y, POCKET_D, back + SKIN, magnet_top + 0.1))
+    # beside the fan opening the inner lip would end in a sliver 0.2 mm thin
+    body = body.cut(at(-GAP - LIP_T, H - 1.5, 0, PORTS[0][0] + 0.1, H + GAP + 0.1, LIP + 0.1))
     return body.cut(ports()).union(tongues())
 
 
@@ -296,6 +299,13 @@ def shield():
         plate = plate.union(cyl(x, y, 4.0, SHIELD[1] - 0.1, -BOARD_T - 0.3))
     for x, y in WING_HOLES:
         plate = plate.cut(cyl(x, y, BOSS + 0.8, SHIELD[0] - 0.1, 0))
+    # Those cuts leave thin horns at the plate's corners: trim them off, further in at
+    # the two upper corners, where the plate's edge runs closer to the hole.
+    for (x, y), side in zip(WING_HOLES, (1, -1, 1, -1)):
+        upper = y < H / 2
+        a, b = sorted((x - side, x + side * (3.4 if upper else 1.3)))
+        c, d = (y0 - 1, y - 2.0) if upper else (y + 3.7, y1 + 1)
+        plate = plate.cut(at(a, c, SHIELD[0] - 0.1, b, d, 0))
     x0, y0, x1 = SHIELD_NOTCH
     return plate.cut(at(x0, y0, SHIELD[0] - 0.1, x1, y1 + 0.1, SHIELD[1] + 0.1))
 
@@ -372,6 +382,9 @@ def lid():
         body = body.union(cyl(x, y, EAR_POST, WING_TOP, under + 0.1))
     for x, y in STRIP_HOLES:  # down onto the two standoffs by the buttons
         body = body.union(cyl(x, y, 6.0, STANDOFF, under + 0.1))
+    # the right one stands 0.2 mm from the wall, a gap that traps powder: join them
+    x, y = STRIP_HOLES[1]
+    body = body.union(at(x, y - 2.0, STANDOFF, W + GAP + 0.5, y + 2.0, under + 0.1))
     body = body.union(guides())
 
     # nothing of the lid within 0.6 mm of the glass's edge or GLASS_ROOM of its

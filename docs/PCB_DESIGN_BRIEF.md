@@ -212,12 +212,17 @@ None of it is started.
   never delayed by an e-ink refresh.
 - Hold the fan line off when the fan's power returns. With a battery the
   controller is already running when the plug is switched on, which is how the
-  August cycling began. Watch the fan 5 V on GPIO 1; while it is absent keep
+  August cycling began. Watch the fan 5 V on GPIO 1 and call the fan present only above 3 V:
+  on USB-C or a battery a little current leaks back through D1 and leaves a false
+  reading on a dead input. While it is absent keep
   the PWM off, and after it returns wait a few seconds before sending a speed.
 - A battery charger driver for the BQ25186 (I2C 0x6A):
-  - Allow charging only if GPIO 10 shows a real battery (about 2.5 to 4.3 V).
+  - Allow charging only if GPIO 10 shows a real battery (about 2.5 to 4.3 V), and take
+    that reading only after charging has been off for at least 5 seconds. With no
+    battery fitted the charger's own output charges the capacitor on that pin and
+    reads like a full pack until it drains.
   - Set before allowing it: 50 mA (`ICHG_CTRL` 0x4 = 0x20), stop at 4.00 V
-    (`VBAT_CTRL` 0x3 = 0x32), and long-press action "do nothing" (`SHIP_RST` 0x9 = 0x01). That pin
+    (`VBAT_CTRL` 0x3 = 0x32), and long-press action "do nothing" (`SHIP_RST` 0x9 = 0x00). That pin
     carries the thermistor here, and the default action, ship mode, would cut
     the battery off if the board got to about 68 °C.
   - Hold GPIO 16 high (no charging) when the SHT41 or the barometer reads below
@@ -228,6 +233,9 @@ None of it is started.
     default of 4.5 V is about where the reservoir sits, so left alone it can
     keep charging from starting, or from ever finishing and disconnecting. The
     TPS2553 already limits the input.
+  - Leave the system voltage (`SYS_REG`) at a fixed setting, not at "follow the
+    battery": a low pack would then hold the converter's supply below the 3.84 V it
+    needs to start.
   - `IC_CTRL` 0x7 = 0xAB: restart 0.2 V below the stop, 12-hour safety timer,
     I2C watchdog off. The default 6 hours is too short for 50 mA into 700 mAh;
     12 covers a top-up. Filling a flat pack takes a little
@@ -257,7 +265,12 @@ None of it is started.
 - Measure the wing's holes, socket rows and seated height against the board
   before ordering.
 - Confirm the fan accepts the buffer's signal, and what it does with the line
-  LOW at its own power-up.
+  LOW at its own power-up. A first answer needs no new board: on the rig in use
+  today, measure the high and low levels on D+ with the fan running, and compare
+  them with this board's 470 Ω in series (the old rig pulls up through 10 kΩ).
+- On the first board, measure the 5 V input's overshoot when a USB-C charger is
+  plugged in, with a scope at C1. Keep it below 6.5 V. If it goes higher, add a
+  clamp diode or a small series resistor and capacitor to ground there.
 - Measure the board's real draw during boot, Wi-Fi association, display
   refresh, microSD writes and OTA, and check it against the 150 mA limit.
 - With a battery: measure the reservoir under load. Charging to 4.00 V needs it

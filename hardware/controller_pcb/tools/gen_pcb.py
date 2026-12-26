@@ -290,6 +290,17 @@ def preroute(board):
     # PS/SYNC is tied low: join it to the thermal pad so it does not fence in EN.
     x, y = pad_xy(board, "U3", "13")
     track(board, "/GND", [(x, y), (x - 0.8, y)], 0.2)
+    # The fan driver's own capacitor, straight onto its supply pin.
+    (x, y), (cx, cy) = pad_xy(board, "U5", "5"), pad_xy(board, "C4", "1")
+    track(board, "/FAN_VBUS", [(cx, cy), (x, cy + cx - x), (x, y)], 0.5)
+    x, y = pad_xy(board, "C4", "2")
+    track(board, "/GND", [(x, y), (x, y - 0.925)], 0.4)
+    via(board, "/GND", x, y - 0.925)
+    # Two vias, not one, where the converter's supply changes layers.
+    x, y = pad_xy(board, "C5", "1")
+    track(board, "/V_SYS", [(x - 0.86, y + 0.15), (x - 0.86, y + 1.75)], 0.6)
+    via(board, "/V_SYS", x - 0.86, y + 0.9)
+    via(board, "/V_SYS", x - 0.86, y + 1.75)
     # Thermal pads straight down into the ground plane.
     via(board, "/GND", *pad_xy(board, "U2", "7"))
     via(board, "/GND", *pad_xy(board, "U9", "11"))

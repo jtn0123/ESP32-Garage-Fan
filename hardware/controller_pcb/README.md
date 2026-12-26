@@ -63,8 +63,9 @@ what they are for:
 | FAN 5V, PWM, D- | Test pads: the fan's 5 V and its two signal lines |
 | TX, RX, IO17 | Test pads: serial port and the spare pin |
 
-The lettering is 0.8 mm tall with a 0.15 mm stroke. That is small, because
-the board is dense, and JLCPCB may print it slightly soft.
+The part numbers are 0.8 mm tall with a 0.15 mm stroke. That is small, because
+the board is dense, and JLCPCB may print them slightly soft. The words that keep you
+out of trouble (the battery's + and −, FAN ONLY, NOT USB) are 1.0 mm tall.
 
 ## Before you order
 
@@ -76,6 +77,10 @@ Things only you can check, most important first.
    Adafruit's published board file for product 4814, not from your wing. Check
    the four holes (55.88 mm × 35.43 mm apart) and that the wing has sockets on
    its underside. The board carries pins, so the wing must have sockets.
+   **Before printing the case, also measure how far the display's glass stands
+   above the wing's own circuit board**, tape included. I drew 1.05 mm without having
+   seen one. Up to 1.9 mm fits; more than that and the lid would press on the
+   glass, so raise `GLASS_TOP` in `tools/gen_case.py` first.
 3. **Check every part in JLCPCB's placement preview.** JLCPCB draws parts from its
    own library, with its own idea of "not turned" and "centre".
    `tools/gen_fab.py` corrects for that part by part, and on paper every part
@@ -90,6 +95,8 @@ Things only you can check, most important first.
      toward the white dot. Turned round, they stay dark or show the wrong colour.
    - U1's antenna end is level with the board's right edge, and all its pads are
      covered. J2 and J3 open toward the bottom edge, with their legs on their pads.
+   - **L1**, the coil beside U3, is the one part JLCPCB had no library drawing for, so
+     nothing has checked it yet. Its two ends must cover its two pads.
 
    If one is wrong, turn or move it in their viewer. Do not order with any part
    off its pads.
@@ -130,11 +137,11 @@ Things only you can check, most important first.
 | --- | --- | --- |
 | C20, C21 | Two **3.0 V** supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (for example VINATech VEC3R0105QG, 8 × 13 mm; check diameter and lead spacing on the listing). Two of the same, from one order. 2.7 V ones work too, but on USB-C the weaker of an unequal pair can go slightly over its rating | Bend the leads 90° and lay each one flat inside its outline. **The lead marked − goes to the round pad, + to the square pad.** Backwards destroys them |
 | J4, J5 | 0.1 inch male pin header, 16 pins and 12 pins | Pins point up from the top of the board. Solder them with the wing plugged on so the rows stay square |
-| Standoffs | Six M2.5 × 11 mm, threaded hole in both ends, 5 mm hex (the Raspberry Pi HAT size) | Four hold the wing, two sit by the buttons. Measure the gap with the wing seated on the pins before buying. Use nylon for the two on the antenna side (right-hand edge) |
-| Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 15.9 mm | Carry the two lights to the front of the case. Sand the cut ends flat, then polish them |
-| Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 53.4 × 28.6 mm (up to 1 mm less is fine, more is not) | Keeps dust off the display. Scissors cut it |
+| Standoffs | Six M2.5 × 11 mm, 5 mm hex, **threaded all the way through** (the Raspberry Pi HAT size) | A screw goes in from each end, so a hole that stops halfway will not do. Four hold the wing, two sit by the buttons. Measure the gap with the wing seated on the pins before buying. Use nylon for the two at the display's right-hand corners, beside the antenna |
+| Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 16.2 mm: **never longer**, up to 1 mm shorter is fine | Carry the two lights to the front of the case. Sand the cut ends flat, then polish them |
+| Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 53.4 × 28.6 mm (up to 0.5 mm less is fine, more is not) | Keeps dust off the display. Scissors cut it |
 | Cable ties | Two, up to 4 mm wide | Hold the fan and sensor cables to the case |
-| Glue, tape and a drill bit | Superglue or epoxy for the magnets, **clear epoxy** for the light rods, a little clear tape, and a 3.2 mm (or 1/8 inch) drill bit | The bit is for cleaning out the rod holes, by hand |
+| Glue, tape and a drill bit | Superglue or epoxy for the magnets, **clear epoxy** for the light rods, a little clear tape, and a 3.2 mm (or 1/8 inch) drill bit | The bit is for cleaning out the rod holes and tight screw holes, by hand |
 | Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°), all black | Pan heads go in from the back, flat heads from the front, where black ones blend into the faceplate. **Of these, two pan heads and two flat heads must be nylon**, for the two right-hand holes of the display (beside the antenna); the other four of each can be steel |
 | Battery parts | A 1-cell pack, a JST S2B-PH-K socket (LCSC C173752), 0.5 mm foam tape, and six M2.5 × 12 mm pan-head screws (two of them nylon) in place of the 10 mm ones | Only if you want a battery; see "The battery" |
 | Magnets | Six discs for the case, 10 mm diameter × 3 mm thick, neodymium, grade N52 (N42 or N35 also work, with less grip) | They hold the case to steel; see "The case". Sold in packs of 20 to 60. Metric 10 × 3, not the 3/8 × 1/8 inch size, which is too thick for the pockets |
@@ -212,8 +219,8 @@ little circuit board included. Either of these fits the deep base:
 
 | Way round | At most | For example |
 | --- | --- | --- |
-| Across the case | 45 × 38 × 6.5 mm | Most 700 mAh packs: 603040 (about 40 × 30 × 6 mm) |
-| Standing, wires toward the cable end | 52 × 35.4 × 6.5 mm | Most 1000 to 1200 mAh packs: 603450 (50 to 52 × 34 × 6 mm), and 503048 |
+| Across the case | 44.5 × 38 × 6.5 mm | Most 700 mAh packs: 603040 (about 40 × 30 × 6 mm) |
+| Standing, wires toward the cable end | 51.5 × 35 × 6.5 mm | Most 1000 to 1200 mAh packs: 603450 (50 to 51.5 × 34 × 6 mm; some run to 52, so measure), and 503048 |
 
 6 mm or thinner leaves about 1 mm for swelling. Packs of the same capacity come
 in other shapes: 7.4 and 8 mm thick ones do not fit. A 3000 mAh pack works
@@ -259,7 +266,7 @@ file has the same geometry in 3D.
 | microSD card in the wing | left edge, y 14.4–28.5, about 10 mm above the board | The card sticks out about 1.5 mm past the board's left edge. The case has a slot for it |
 | Display picture area | x 5.7–54.3, y 9.5–33.2 | 48.55 × 23.7, from the panel maker's drawing. The window is 0.75 larger all round. Measure yours before printing |
 | AUTO, −, +, OFF buttons | (20.5, 47.1) (29.0, 47.1) (37.5, 47.1) (46.0, 47.1) | 5.1 mm square, 1.5 mm tall, 8.5 mm apart. The case needs plungers down to them |
-| RESET, BOOT buttons | (28.5, 56.0) (37.0, 56.0) | Same switch as the four above; the case gives them shorter caps |
+| RESET, BOOT buttons | (29.0, 56.0) (37.5, 56.0) | Same switch as the four above; the case gives them shorter caps |
 | Fan light, air quality light | (53.5, 47.1) (53.5, 52.1) | The case brings each to the front through a clear rod |
 | Fan socket (USB-A) | centred at x 8.8 on the bottom edge | 14.4 wide, 7.0 tall, sticks out 1.0 past the edge. Cable leaves downward |
 | Sensor socket (JST-SH) | centred at x 45.5 on the bottom edge | Cable leaves downward |
@@ -271,7 +278,7 @@ The battery socket hangs 5 mm below the board at x 30–36, y 45.5–53. Without
 battery it is not fitted, and the ordinary base has no room for it.
 
 Heights above the board's top face: supercapacitors 8, fan socket 7, wing's
-underside about 11, display face about 14. Allow 3 mm under the board for the
+underside about 11, display glass about 13.7 (an assumption: measure it, see "Before you order"). Allow 3 mm under the board for the
 through-hole pin ends. The wing's microSD socket hangs about 1.9 mm below the
 wing, which leaves roughly 1 mm above supercapacitor C21.
 
@@ -297,7 +304,7 @@ nothing back.
 ![Inside the base, with the magnets](case/case_base_inside.png)
 
 Two printed shells, a thin faceplate and six loose button caps (four long, two
-short), 74.6 × 67.1 × 25.1 mm (35.6 mm deep with the battery base), plus two tongues
+short), 74.6 × 67.1 × 25.4 mm (35.9 mm deep with the battery base), plus two tongues
 that stick out 11 mm at the cable end. It hangs on steel by six magnets sealed
 inside the back. Indoor use only: a clear pane keeps dust off the display, but
 nothing is sealed against water.
@@ -311,7 +318,7 @@ nothing is sealed against water.
 | `case/print_parts.png` | Every printed part laid out except the two for a battery: base, lid, faceplate, six button caps (four long, two short), sensor holder |
 | `case/case_battery_parts.png`, `case/case_battery_cable_end.png` | The battery version pulled apart, and closed |
 
-Of the two sunk buttons, RST is the left one and BOOT the right one; there is no
+Of the two sunk buttons, RST is the left one, under −, and BOOT the right one, under +; there is no
 room beside them for letters a filament printer can make.
 RST restarts the controller the moment it is pressed, like pulling the plug.
 BOOT does nothing by itself; hold it and tap RST to put the board in flashing
@@ -326,13 +333,16 @@ are 1.0 mm, JLC3DP's smallest allowed wall for that nylon: the lip where the two
 halves meet, the wall behind the card slot and the sleeves round the light rods. Fits allow for its stated
 ±0.3 mm.
 
+Order the caps on their own, in the undyed grey or white: black caps in a black
+front are hard to find in a dim garage.
+
 A home filament printer can make it too, lid face-down and base back-down with
 supports under the two tongues. The narrow ledge for the window pane may sag a
 little; scrape it flat. A cheap print like that is a good first step: try the
 plugs and buttons in it before paying for nylon.
 
 **The faceplate.** `case_faceplate.stl` is for a filament printer with an
-ordinary 0.4 mm nozzle. It is flat, 1.2 mm thick, with letters 0.6 mm tall.
+ordinary 0.4 mm nozzle. It is flat, 1.2 mm thick, with letters 0.8 mm tall.
 Print it in **PETG or ASA**, not PLA: its lower left corner has no screw near it,
 and PLA would curl there in a hot garage.
 
@@ -347,29 +357,41 @@ For other layer heights, change at the first layer above 1.2 mm. The strokes are
 0.9 mm wide, two passes of the nozzle. Any two colours work, and new wording is
 a reprint of this one part.
 
+No filament printer? Many print services do two-colour filament (FDM) prints; send
+them the same file and the steps above. Or order it in black nylon and rub white
+paint or a paint pen over the raised letters.
+
 **Putting it together.**
 
 1. Glue the six magnets into the round pockets in the base (superglue or
    epoxy, any way up) and let the glue set. The glue is what holds them down; the
    board above only stops a loose one from getting out.
 2. Lay the board in the base. From the back, put the six 10 mm screws up
-   through the base and the board into the six standoffs.
+   through the base and the board into the six standoffs. The one at the lower right
+   sits close to the wall: turn a flat side of it to the wall. A hole that printed
+   tight opens up with the 3.2 mm drill, by hand.
 3. Plug the wing onto its pins. It rests on four of the standoffs.
 4. Lay the window pane in its recess in the lid and put the faceplate over it.
    No glue: the faceplate holds the pane by its edges. If it rattles, put a
-   sliver of clear tape under one edge.
+   sliver of clear tape under one edge. **Now tape the faceplate down at its edges.** The
+   rods line up with it, and it has to stay put until the glue is hard.
 
-   Then the two light rods, **from inside the lid**: push each one up its dark
+   Then the two light rods, **from inside the lid**. Try each one dry first: with its far
+   end level with the front of the faceplate, its near end must sit just inside the sleeve
+   and not stick out of it. A rod that is too long would press on the light and could
+   crack it off the board. Now push each one up its dark
    sleeve until about 5 mm still sticks out, put a thin smear of clear epoxy round the
-   side of that last bit, and push it until its far end is level with the front of
-   the faceplate. Wipe off what the sleeve scrapes away. The glue must hold the
-   rod to the sleeve only. **None on the faceplate**, or it can never come off again.
+   side of that last bit, and push it home with something blunt and flat until its far
+   end is level with the front of the faceplate. Wipe off what the sleeve scrapes away.
+   The glue must hold the rod to the sleeve only. **None on the faceplate**, or it can
+   never come off again. **Leave the lid lying still until the epoxy is hard**, or the
+   rods slide.
    Keep both ends of the rod clean; superglue can fog them. If a hole
    printed tight, run the 3.2 mm drill through it by hand. The sleeves keep each
    light out of the other's rod, so print the lid in black or another dark colour.
 5. **Plug the sensor cable into the board now** and lay it out through its notch. Its
    socket sits 3 mm inside the wall, out of reach of fingers once the case is closed.
-   Hold the faceplate on with a little tape and lay the lid face-down across two
+   Leave the tape on the faceplate and lay the lid face-down across two
    books or a folded cloth, so the button caps can hang through the front. On a bare
    table they get pushed up and press the switches. Drop the caps in, wide end up:
    the two short ones go in RST and BOOT. Lower the base and board onto it, hold the
@@ -379,6 +401,7 @@ a reprint of this one part.
    display must sit centred, with nothing of the lid resting on its glass. Then snug,
    not tight: the heads wedge into 1 mm of printed plastic, and the front four clamp
    the display's circuit board.
+   Take the tape off once the screws hold the faceplate.
 7. Try every button, the display and the lights.
 8. With the cables plugged in, put a cable tie round the fan's plug and the tongue
    under it, behind its wider end, and another round the sensor wires and theirs. Snug
@@ -396,8 +419,10 @@ plus `case_battery_shield.stl`. The lid and buttons are the same.
 
 1. Glue the magnets in as above. They end level with the flat bed.
 2. Stick the pack to the bed with thin foam tape (0.5 mm), wires toward the
-   cable end, and tuck the spare wire into the space beyond the bed. A long pack
-   stands 20 mm from the left wall, its wired end under the socket.
+   cable end, and tuck the spare wire into the space beyond the bed, **flat and away
+   from the solder points under the board**: they are sharp enough to cut its skin.
+   A pack lying across starts 10 mm from the left wall. A long pack stands
+   20 mm from it, its wired end under the socket.
 3. Lay the shield on the shoulders of the four corner posts, pegs up, with its
    notch toward the cable end. It keeps the solder points under the board off
    the pack. Do not leave it out.
@@ -423,11 +448,13 @@ edge.
   metal. Either let the right-hand 15 mm of the case hang past the edge of
   the steel, or check the signal reading in the web console after mounting
   and move it if it dropped.
+- If you hear the button caps buzz when the fan runs, move the case off the fan's own
+  frame to something that does not shake.
 - The magnets are placed at least 10 mm from the antenna and from the power
   converter's coil, and clear of every solder joint.
 
 **What was and was not checked.** `./case.sh` intersects every case part with the 3D
-model of the assembled board and reports no overlap; the tightest gaps are 0.9 mm
+model of the assembled board and reports no overlap; the tightest gaps are 1.2 mm
 over the display glass and 2.1 mm beside it, 0.5 mm around the board edge, 1.0 mm
 between the lid and the USB-C socket, and 0.5 mm between a magnet pocket's rim and a
 header pin's tail. The battery version is checked the same way with the largest pack
@@ -458,8 +485,9 @@ read room air and not the controller's warmth. It has never been printed.
   plastic behind the magnet, not the glue.
 - Each board is held by M2.5 × 8 mm screws that cut their own thread in the
   posts. Two screws in opposite corners are enough; the other two posts just
-  support the board. If a screw will not bite because the hole printed
-  large, a drop of glue in the hole fixes it.
+  support the board. If a hole printed tight, run a 2 mm drill through it by hand
+  instead of forcing the screw, which could split the post. If it printed
+  large and the screw will not bite, a drop of glue in the hole fixes it.
 - The cable from the controller plugs into the bottom of one board. A short
   link cable (50 mm is the neatest) loops from the top of that board to the
   top of the other. Either board can be on either side.
@@ -494,10 +522,12 @@ the fan accepts the new driver's signal level, that the antenna performs, or
 that every part arrives turned the right way. The pads
 of every chip, socket, diode, light and button were laid over JLCPCB's own library
 drawing for that part number, at the position and angle in the placement file, and
-agree within a quarter of a millimetre. The footprints are KiCad's stock ones, except the
+agree within a quarter of a millimetre. The one exception is the coil L1, which has no
+library drawing. The footprints are KiCad's stock ones, except the
 charger's (U9) and the two lights' (D3, D5), drawn from the land patterns in
-their datasheets, and the fan socket's (J1), which is KiCad's with the two shell
-holes moved to where the ordered part has its tabs.
+their datasheets, the fan socket's (J1), which is KiCad's with the two shell
+holes moved to where the ordered part has its tabs, and the battery socket's (J6),
+which is KiCad's with 0.8 mm holes in place of 0.75, for easier fitting by hand.
 
 ## Regenerating
 
