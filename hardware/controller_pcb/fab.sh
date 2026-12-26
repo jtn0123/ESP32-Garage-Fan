@@ -32,7 +32,7 @@ python3 tools/gen_fab.py
 
 # Pictures and 3D models: the board alone, and with the display wing fitted.
 # The wing lives only in a throwaway copy, so it never reaches an order file.
-for f in esp32_s3_mini_1 tact_switch_5mm usb_c_socket supercap_8x20_flat display_wing; do
+for f in esp32_s3_mini_1 tact_switch_5mm usb_c_socket supercap_8x20_flat charger_wson10 led_rgb display_wing; do
   [ -f "3d/$f.step" ] || echo "3d/$f.step is missing: run tools/gen_3d.py (see README)"
 done
 "$PY" tools/gen_pcb.py fitted 2>/dev/null >/dev/null
@@ -44,6 +44,7 @@ ANGLE="--perspective --rotate -50,0,-25 --zoom 0.8 -w 1600 -h 1100"
 # shellcheck disable=SC2086
 {
   "$CLI" pcb render --side top $VIEW -w 1600 -h 1450 -o fab/board_top.png "$B"
+  "$CLI" pcb render --side bottom $VIEW -w 1600 -h 1450 -o fab/board_bottom.png "$B"
   "$CLI" pcb render --side top $VIEW $ANGLE -o fab/board_angle.png "$B"
   "$CLI" pcb render --side top $VIEW $ANGLE -o fab/board_with_display.png "$W"
 } 2>/dev/null >/dev/null || echo "render failed (not needed for the order)"

@@ -5,6 +5,7 @@
   gen_pcb.py dsn     export the Specctra .dsn the autorouter reads
   gen_pcb.py ses     import the autorouter's .ses result
   gen_pcb.py finish  relay the hand-laid copper, pour ground, save
+  gen_pcb.py widen   widen the supply tracks of the routed board, pour again
   gen_pcb.py dress   refresh the 3D shapes and the documentation drawing only
   gen_pcb.py fitted  write build/fitted.kicad_pcb: the board with the display on
 
@@ -142,12 +143,15 @@ def pad_xy(board, ref, number):
     raise SystemExit(f"{ref} has no pad {number}")
 
 
+def same(p, q):
+    """The same spot. The autorouter's file rounds positions, so allow 5 microns."""
+    return max(abs(p.x - q.x), abs(p.y - q.y)) < 5000
+
+
 def has_track(board, a, b, layer):
     for t in board.GetTracks():
-        if t.GetLayer() == layer and {
-            (t.GetStart().x, t.GetStart().y),
-            (t.GetEnd().x, t.GetEnd().y),
-        } == {(a.x, a.y), (b.x, b.y)}:
+        s, e = t.GetStart(), t.GetEnd()
+        if t.GetLayer() == layer and (same(s, a) and same(e, b) or same(s, b) and same(e, a)):
             return True
     return False
 
@@ -169,11 +173,7 @@ def track(board, net, pts, width):
 
 def via(board, net, x, y):
     p = pt(x, y)
-    if any(
-        t.GetStart().x == p.x and t.GetStart().y == p.y
-        for t in board.GetTracks()
-        if t.GetClass() == "PCB_VIA"
-    ):
+    if any(same(t.GetStart(), p) for t in board.GetTracks() if t.GetClass() == "PCB_VIA"):
         return
     v = pcbnew.PCB_VIA(board)
     v.SetPosition(p)
@@ -182,6 +182,56 @@ def via(board, net, x, y):
     v.SetNet(board.FindNet(net))
     v.SetLocked(True)
     board.Add(v)
+
+
+def converter_ground(board):
+    """One piece of wide ground copper around the converter, stitched to the plane.
+
+    The converter's current jumps between its input and output capacitors a
+    couple of million times a second. The shorter and wider the ground between
+    them, the less of that ends up as noise beside the radio.
+    """
+    gnd, wide = "/GND", 0.8
+    ux, uy = pad_xy(board, "U3", "15")
+    ix, iy = pad_xy(board, "C9", "2")
+    rx, _ry = pad_xy(board, "R10", "2")
+    top = iy + 0.25  # the strip above the converter, through C9's ground end
+    left = 31.3  # the strip down the outside of R9
+    # up from the thermal pad, and down between the two switch nodes
+    track(board, gnd, [(ux, uy), (ux, top)], 0.9)
+    track(board, gnd, [(ux, uy), (ux, uy + 3.3)], 0.9)
+    for dy in (-4.2, -2.7, -0.9, 0.0, 0.9, 2.35, 3.3):
+        via(board, gnd, ux, uy + dy)
+    # right, to the input capacitors
+    cx, cy = pad_xy(board, "C5", "2")
+    track(board, gnd, [(ux, top), (cx, top), (cx, cy)], wide)
+    # left, around the voltage-sensing pair, to the output capacitors
+    cx, cy = pad_xy(board, "C10", "2")
+    _, cy2 = pad_xy(board, "C12", "2")
+    track(board, gnd, [(ux, top), (left, top), (left, cy), (cx, cy), (cx, cy2)], wide)
+    track(board, gnd, [pad_xy(board, "R10", "2"), (rx, top)], 0.4)
+    for ref, out in (("C5", 0.95), ("C6", 0.95), ("C10", -0.95), ("C11", -0.95), ("C12", -0.95)):
+        x, y = pad_xy(board, ref, "2")
+        for dy in (-0.4, 0.4):
+            track(board, gnd, [(x, y + dy), (x + out, y + dy)], 0.4)
+            via(board, gnd, x + out, y + dy)
+    # the three output capacitors joined on top, then down to the 3.3 V plane
+    x, y = pad_xy(board, "C10", "1")
+    _, y2 = pad_xy(board, "C12", "1")
+    track(board, "/+3V3", [(x, y), (x, y2 + 1.35)], wide)
+    track(board, "/+3V3", [(x, y2 + 1.35), (x - 0.7, y2 + 1.35)], 0.5)
+    via(board, "/+3V3", x, y2 + 1.35)
+    via(board, "/+3V3", x - 0.7, y2 + 1.35)
+    # sensing: straight across the two resistors into the FB pin
+    fx, fy = pad_xy(board, "U3", "3")
+    (ax, ay), (bx, _by) = pad_xy(board, "R10", "1"), pad_xy(board, "R9", "2")
+    track(board, "/FB", [(bx, ay), (ax, ay), (fx - 0.6, ay), (fx - 0.4, fy), (fx, fy)], 0.2)
+    x, y = pad_xy(board, "R9", "1")
+    track(board, "/+3V3", [(x, y), (x, y - 0.95)], 0.3)
+    via(board, "/+3V3", x, y - 0.95)
+    # VINA's capacitor sits on the pin
+    (x, y), (cx, cy) = pad_xy(board, "U3", "1"), pad_xy(board, "C9", "1")
+    track(board, "/VINA", [(x, y), (cx, cy)], 0.25)
 
 
 def preroute(board):
@@ -203,22 +253,119 @@ def preroute(board):
         x += side * 0.2
         track(board, net, [(x, min(y1, y2) + 0.1), (x, max(y1, y2)), (x, ly - 0.9)], 0.5)
     for net, pin_a, pin_b, cap, side in (
-        ("/V_RES", "10", "11", "C5", 1),
+        ("/V_SYS", "10", "11", "C5", 1),
         ("/+3V3", "4", "5", "C10", -1),
     ):
         x, y1 = pad_xy(board, "U3", pin_a)
         _, y2 = pad_xy(board, "U3", pin_b)
-        cx, _cy = pad_xy(board, cap, "1")
+        cx, cy = pad_xy(board, cap, "1")
         y = (y1 + y2) / 2
-        track(board, net, [(x + side * 0.25, y), (cx, y)], 0.5)
+        dy = cy - y if abs(cy - y) > 0.3 else 0  # step across to the pad's middle
+        track(
+            board,
+            net,
+            [(x + side * 0.25, y), (cx - side * abs(dy), y), (cx, y + dy)],
+            0.5,
+        )
+    converter_ground(board)
+    # Charger: each supply pin straight to its own capacitor, narrow where it
+    # leaves the 0.4 mm pitch pin and wide from there. The necks end at
+    # different distances so the wide parts of neighbours keep their spacing.
+    for net, pin, cap, neck_len in (
+        ("/V_SYS", "1", "C23", -0.45),
+        ("/VBAT", "2", "C24", -0.75),
+        ("/V_RES", "10", "C22", 0.6),
+    ):
+        (x, y), (cx, cy) = pad_xy(board, "U9", pin), pad_xy(board, cap, "1")
+        neck, side = x + neck_len, math.copysign(1, neck_len)
+        track(board, net, [(x, y), (neck, y)], 0.2)
+        track(board, net, [(neck, y), (neck + side * abs(cy - y), cy), (cx, cy)], 0.3)
+    # Its ground pin goes sideways into the thermal pad, which leaves the way
+    # out clear for the charge on/off line beside it.
+    (x, y), (cx, cy) = pad_xy(board, "U9", "5"), pad_xy(board, "U9", "11")
+    track(board, "/GND", [(x, y), (cx - 0.55, y), (cx - 0.25, cy + 0.5)], 0.2)
+    x, y = pad_xy(board, "U9", "4")
+    track(board, "/CHG_OFF", [(x, y), (x - 0.3, y), (x - 0.7, y + 0.4), (x - 0.7, y + 1.1)], 0.2)
+    via(board, "/CHG_OFF", x - 0.7, y + 1.1)
     # PS/SYNC is tied low: join it to the thermal pad so it does not fence in EN.
     x, y = pad_xy(board, "U3", "13")
     track(board, "/GND", [(x, y), (x - 0.8, y)], 0.2)
     # Thermal pads straight down into the ground plane.
-    ux, uy = pad_xy(board, "U3", "15")
-    via(board, "/GND", ux, uy - 0.9)
-    via(board, "/GND", ux, uy + 0.9)
     via(board, "/GND", *pad_xy(board, "U2", "7"))
+    via(board, "/GND", *pad_xy(board, "U9", "11"))
+
+
+def split(board, t, longest):
+    """Cut a track into equal pieces no longer than `longest` mm. Returns them all."""
+    # copies: the track's own points change as it is cut
+    a, b = pcbnew.VECTOR2I(t.GetStart()), pcbnew.VECTOR2I(t.GetEnd())
+    n = math.ceil(pcbnew.ToMM(t.GetLength()) / longest)
+    ends = [
+        pcbnew.VECTOR2I(a.x + round((b.x - a.x) * i / n), a.y + round((b.y - a.y) * i / n))
+        for i in range(n)
+    ] + [b]
+    t.SetEnd(ends[1])
+    pieces = [t]
+    for start, end in zip(ends[1:], ends[2:]):
+        one = pcbnew.PCB_TRACK(board)
+        one.SetStart(start)
+        one.SetEnd(end)
+        one.SetWidth(t.GetWidth())
+        one.SetLayer(t.GetLayer())
+        one.SetNet(t.GetNet())
+        board.Add(one)
+        pieces.append(one)
+    return pieces
+
+
+def widen(board):
+    """Make each supply track as wide as its neighbours allow.
+
+    The router lays them all 0.3 mm wide. Between the reservoir and the converter
+    that adds up to about as much resistance as the reservoir itself has. Tracks
+    are cut into short pieces, so one tight spot does not hold back the rest.
+    """
+    tracks = [
+        t
+        for t in board.GetTracks()
+        if t.GetClass() == "PCB_TRACK" and t.GetNetname() in L.WIDE_NETS and not t.IsLocked()
+    ]
+    pieces = [piece for t in tracks for piece in split(board, t, 1.5)]
+    copper = [(c, c.GetNetname(), c.GetBoundingBox()) for c in board.GetTracks()]
+    copper += [(p, p.GetNetname(), p.GetBoundingBox()) for p in board.GetPads()]
+    fences = [z for z in board.Zones() if z.GetIsRuleArea()]
+    holes = [
+        (p.GetEffectiveHoleShape(), p.GetBoundingBox()) for p in board.GetPads() if p.HasHole()
+    ]
+    gap, hole_gap = mm(0.16), mm(0.26)  # a hair over the board's rules
+    before = after = 0.0
+    for t in pieces:
+        layer, net = t.GetLayer(), t.GetNetname()
+        near = t.GetBoundingBox()
+        near.Inflate(mm(1.2))
+        others = [
+            c.GetEffectiveShape(layer)
+            for c, name, bounds in copper
+            if name != net and c.IsOnLayer(layer) and bounds.Intersects(near)
+        ]
+        own = (t.GetStart(), t.GetEnd())
+        drilled = [h for h, bounds in holes if bounds.Intersects(near)]
+        drilled = [h for h in drilled if not any(h.Collide(e, 0) for e in own)]
+        length = pcbnew.ToMM(t.GetLength())
+        before += length / pcbnew.ToMM(t.GetWidth())
+        for width in (w for w in L.WIDE_STEPS if mm(w) > t.GetWidth()):
+            shape = pcbnew.SHAPE_SEGMENT(t.GetStart(), t.GetEnd(), mm(width))
+            line_ = pcbnew.SEG(t.GetStart(), t.GetEnd())
+            if any(o.Collide(shape, gap) for o in others):
+                continue
+            if any(h.Collide(shape, hole_gap) for h in drilled):
+                continue
+            if any(z.Outline().Collide(line_, mm(width) // 2) for z in fences):
+                continue
+            t.SetWidth(mm(width))
+            break
+        after += length / pcbnew.ToMM(t.GetWidth())
+    print(f"supply tracks: {len(pieces)} pieces, resistance down to {100 * after / before:.0f} %")
 
 
 def models(board, root="${KIPRJMOD}"):
@@ -280,6 +427,8 @@ def place():
         board.Add(fp)
         fp.SetPosition(pt(x, y))
         fp.SetOrientationDegrees(rot)
+        if ref in L.UNDERSIDE:  # turned over about its own x axis
+            fp.Flip(pt(x, y), pcbnew.FLIP_DIRECTION_TOP_BOTTOM)
         fp.Value().SetVisible(False)
         fp.Reference().SetVisible(False)
         for pad in fp.Pads():
@@ -344,6 +493,7 @@ def dsn():
     # Router settings: inner-layer traces cost far more than top or bottom
     # ones, so the planes stay as whole as possible. (Switching the inner
     # layers off outright also stops the router dropping vias into the planes.)
+    # The polishing step after routing is off: on this board it never ends.
     rule = """    (layer_rule {name}
       (active {on})
       (preferred_direction {way})
@@ -354,8 +504,8 @@ def dsn():
     with open(os.path.join(BUILD, "fan_controller.rules"), "w") as f:
         f.write(
             "(rules PCB fan_controller\n  (snap_angle\n    fortyfive_degree\n  )\n"
-            "  (autoroute_settings\n    (fanout off)\n    (autoroute on)\n    (postroute on)\n"
-            "    (vias on)\n    (via_costs 50)\n    (plane_via_costs 5)\n"
+            "  (autoroute_settings\n    (fanout off)\n    (autoroute on)\n    (postroute off)\n"
+            "    (vias on)\n    (via_costs 35)\n    (plane_via_costs 5)\n"
             "    (start_ripup_costs 100)\n    (start_pass_no 1)\n"
             + rule.format(name="F.Cu", on="on", way="horizontal", cost="1.0", against="2.5")
             + rule.format(name="In1.Cu", on="on", way="vertical", cost="30.0", against="30.0")
@@ -384,6 +534,7 @@ def finish():
     for t in removed:
         board.Remove(t)
     preroute(board)
+    widen(board)
     gnd = board.FindNet("/GND")
     full = (L.LEFT, L.TOP, L.RIGHT, L.BOTTOM)
     have = {z.GetZoneName() for z in board.Zones()}
@@ -395,6 +546,14 @@ def finish():
     print("tracks+vias:", len(board.GetTracks()), "relaid:", len(removed))
 
 
+def widen_routed():
+    """The same on a board that was routed before, which needs no reroute."""
+    board = pcbnew.LoadBoard(BOARD)
+    widen(board)
+    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    pcbnew.SaveBoard(BOARD, board)
+
+
 def dress():
     """Refresh what is not copper on the routed board, so no reroute is needed."""
     board = pcbnew.LoadBoard(BOARD)
@@ -402,7 +561,7 @@ def dress():
         d
         for d in board.GetDrawings()
         if d.GetLayer() == pcbnew.Dwgs_User
-        or (d.GetLayer() == pcbnew.F_SilkS and d.GetClass() == "PCB_TEXT")
+        or (d.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS) and d.GetClass() == "PCB_TEXT")
     ]
     for d in old:
         board.Remove(d)
@@ -439,14 +598,19 @@ def fitted():
     Only for the pictures and the case model: neither is a part of this
     board, so they stay out of the real board file and every order file.
     The case copies are skipped until tools/gen_case.py has drawn the case.
+    The battery socket is only there in the copies whose name says battery.
     """
-    views = {"fitted": ()}
-    if os.path.exists(os.path.join(OUT, "case", "case_base.step")):
+    views = {"fitted": (), "fitted_battery": ()}
+    if os.path.exists(os.path.join(OUT, "case", "case_base_battery.step")):
         views["cased_open"] = ("case_base", "case_extras_fitted")
-        views["cased"] = ("case_base", "case_lid", "case_extras_fitted")
+        views["cased"] = ("case_base", "case_lid", "case_extras_fitted", "case_faceplate")
+        views["cased_battery"] = (*views["cased"][1:], "case_base_battery")
     for name, case in views.items():
         board = pcbnew.LoadBoard(BOARD)
         models(board, root=OUT)
+        if not name.endswith("battery"):
+            for ref in L.UNDERSIDE:
+                board.FindFootprintByReference(ref).Models().clear()
         extra(board, "WING", "e-ink FeatherWing", f"3d/{L.WING_MODEL}", 0, 0)
         for i, part in enumerate(case):  # drawn from the board's top-left corner
             extra(board, f"CASE{i}", part, f"case/{part}.step", L.LEFT, L.TOP)
@@ -456,6 +620,12 @@ def fitted():
 
 
 if __name__ == "__main__":
-    {"place": place, "dsn": dsn, "ses": ses, "finish": finish, "dress": dress, "fitted": fitted}[
-        sys.argv[1]
-    ]()
+    {
+        "place": place,
+        "dsn": dsn,
+        "ses": ses,
+        "finish": finish,
+        "widen": widen_routed,
+        "dress": dress,
+        "fitted": fitted,
+    }[sys.argv[1]]()

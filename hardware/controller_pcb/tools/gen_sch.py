@@ -89,6 +89,13 @@ def box_symbol(name, left, right, desc, datasheet):
 
 
 CUSTOM = {
+    "BQ25186DLH": box_symbol(
+        "BQ25186DLH",
+        [("10", "IN"), ("4", "/CE"), ("8", "SCL"), ("7", "SDA"), ("9", "/INT"), ("3", "/PG")],
+        [("1", "SYS"), ("2", "BAT"), ("6", "TS/MR"), ("5", "GND"), ("11", "EP")],
+        "I2C 1 A linear Li-ion charger with power path, WSON-10",
+        "https://www.ti.com/lit/ds/symlink/bq25186.pdf",
+    ),
     "TPS2553DRV": box_symbol(
         "TPS2553DRV",
         [("6", "IN"), ("4", "EN"), ("2", "ILIM"), ("5", "GND"), ("7", "EP")],
@@ -96,12 +103,12 @@ CUSTOM = {
         "Adjustable current-limited power switch, active-high enable, WSON-6",
         "https://www.ti.com/lit/ds/symlink/tps2553.pdf",
     ),
-    "TLV3012B": box_symbol(
-        "TLV3012B",
+    "TLV3011B": box_symbol(
+        "TLV3011B",
         [("3", "IN+"), ("4", "IN-"), ("5", "REF")],
         [("6", "V+"), ("1", "OUT"), ("2", "V-")],
-        "Push-pull comparator with 1.242 V reference, output low during power-up, SOT-23-6",
-        "https://www.ti.com/lit/ds/symlink/tlv3012b.pdf",
+        "Open-drain comparator with 1.242 V reference, output off during power-up, SOT-23-6",
+        "https://www.ti.com/lit/ds/symlink/tlv3011b.pdf",
     ),
     "TPS63020DSJ": box_symbol(
         "TPS63020DSJ",
@@ -327,7 +334,7 @@ def build():
         ["generator", Str("fan_controller_gen")],
         ["generator_version", Str("10.0")],
         ["uuid", Str(ROOT)],
-        ["paper", Str("A3")],
+        ["paper", Str("A2")],
         [
             "title_block",
             ["title", Str("Garage fan controller")],

@@ -2,8 +2,8 @@
 """Draw the 3D shapes KiCad's library does not ship, into ../3d/*.step.
 
 KiCad has footprints for the module, the push buttons and the USB-C socket but
-no 3D shape for any of them, and none for the flat supercapacitors or the
-display wing. Without these files the board picture and the 3D model for the
+no 3D shape for any of them, and none for the battery charger, the lights, the flat
+supercapacitors or the display wing. Without these files the board picture and the 3D model for the
 case show bare pads where those parts go.
 
 The shapes are plain blocks at the parts' datasheet sizes: right for checking
@@ -136,6 +136,20 @@ def supercap():
     save("supercap_8x20_flat", [(can, SLEEVE), (cap, BLACK), (leads, SILVER)])
 
 
+def charger():
+    """BQ25186 in TI's DLH package: 2.2 x 2.0 x 0.8 mm, pin 1 top left."""
+    body = box(-1.1, -1.0, 0, 1.1, 1.0, 0.8)
+    dot = cq.Workplane("XY").center(-0.75, 0.65).circle(0.15).extrude(0.02).translate((0, 0, 0.8))
+    save("charger_wson10", [(body, BLACK), (dot, PAPER)])
+
+
+def led_rgb():
+    """XL-1615RGBC-RF: 1.6 x 1.5 x 0.6 mm, pins 1 (red) and 2 (+) on the left."""
+    base = box(-0.8, -0.75, 0, 0.8, 0.75, 0.28)
+    lens = box(-0.5, -0.75, 0.28, 0.5, 0.75, 0.6)
+    save("led_rgb", [(base, PAPER), (lens, GLASS)])
+
+
 def display_wing():
     """The e-ink FeatherWing as it sits over the board, with its four standoffs.
 
@@ -204,4 +218,6 @@ if __name__ == "__main__":
     tact_switch()
     usb_c_socket()
     supercap()
+    charger()
+    led_rgb()
     display_wing()

@@ -10,6 +10,7 @@ parts marked hand-solder, are left out of both files and listed on screen.
 """
 
 import csv
+import math
 import os
 import re
 
@@ -18,15 +19,27 @@ import design
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.dirname(HERE)
 
-# JLCPCB measures rotation from how the part sits in its reel, KiCad from its
-# own footprint drawing. These are the long-standing community corrections
-# (footprint name pattern -> degrees to add). They are a starting point: the
-# pin-1 dots in JLCPCB's placement preview are the check that counts.
-ROTATION_FIX = (
-    (r"^SOT-23", 180),
-    (r"^WSON-", 270),
-    (r"^DFN-", 270),
-)
+# JLCPCB draws each part from its own library, whose zero angle and centre are not
+# always KiCad's. This table says how each part differs: LCSC number -> (degrees to
+# add, then x and y in mm from KiCad's origin to the part's centre, y up, with the
+# footprint unrotated). Each row comes from laying the pads of the library's drawing
+# for that exact number over KiCad's, pin by pin (2026-12-26). It goes by part and not
+# by package because two parts in the same package can differ: the USBLC6 and the
+# TLV3011B are both SOT-23-6 and sit 90 degrees apart. Parts not listed agree.
+# JLCPCB's placement preview is still the check that counts.
+JLC_FIX = {
+    "C7519": (270, 0, 0),  # U7, U8: USB protection
+    "C7484": (180, 0, 0),  # U5: buffer
+    "C15127": (180, 0, 0),  # Q1, Q2: transistors
+    "C20345920": (180, 0, 0),  # U4: comparator
+    "C15483": (270, 0, 0),  # U3: converter
+    "C44639442": (270, 0, 0),  # U9: charger
+    "C92489": (90, 0, 0),  # U6: barometer
+    "C965840": (180, 0, 0),  # D3, D5: lights
+    "C3013941": (0, 0, -2.55),  # U1: KiCad centres the module, JLCPCB its pads
+    "C165948": (0, 0, 1.57),  # J2: USB-C
+    "C46407": (0, 3.5, -1.35),  # J1: KiCad's origin is pin 1
+}
 
 
 def fitted():
@@ -73,10 +86,10 @@ def bom(parts):
 
 
 def cpl(parts):
-    want = {p["ref"] for p in parts}
+    want = {p["ref"]: JLC_FIX.get(p["lcsc"], (0, 0, 0)) for p in parts}
     with open(os.path.join(OUT, "build", "pos.csv"), newline="") as f:
         placed = {r["Ref"]: r for r in csv.DictReader(f)}
-    missing = sorted(want - set(placed), key=natural)
+    missing = sorted(set(want) - set(placed), key=natural)
     if missing:
         raise SystemExit(f"no position exported for: {missing}")
     path = os.path.join(OUT, "fab", "cpl_jlcpcb.csv")
@@ -85,18 +98,18 @@ def cpl(parts):
         w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
         for ref in sorted(want, key=natural):
             r = placed[ref]
+            turn, dx, dy = want[ref]
             rot = float(r["Rot"])
-            for pattern, add in ROTATION_FIX:
-                if re.search(pattern, r["Package"]):
-                    rot += add
-                    break
+            c, n = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+            x = float(r["PosX"]) + dx * c - dy * n
+            y = float(r["PosY"]) + dx * n + dy * c
             w.writerow(
                 [
                     ref,
-                    f"{float(r['PosX']):.3f}mm",
-                    f"{float(r['PosY']):.3f}mm",
+                    f"{x:.3f}mm",
+                    f"{y:.3f}mm",
                     r["Side"].capitalize(),
-                    f"{rot % 360:g}",
+                    f"{(rot + turn) % 360:g}",
                 ]
             )
 

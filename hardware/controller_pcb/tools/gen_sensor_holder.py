@@ -43,13 +43,16 @@ H = BOARD_L + 2 * END
 BOARDS = [(RAIL + SIDE, END), (RAIL + SIDE + BOARD_W + BETWEEN, END)]  # bottom-left corners
 
 POST = 5.0
-PILOT, PILOT_DEEP = 2.1, 6.8  # an M2.5 x 8 screw cuts its own thread in the nylon
+# an M2.5 x 8 screw cuts its own thread in the nylon; the hole goes right through
+# so powder left by the printer comes out and the screw cannot bottom
+PILOT = 2.1
 WINDOW = 5.6  # the corner pad left under each post
 EDGE = 0.6  # how far the window stops short of the board's long edges
 
 # The same discs as the case. Their pockets open to the front; the 1 mm of
 # plate behind each one is what takes the pull.
 MAGNET_D, MAGNET_T, SKIN = 10.0, 3.0, 1.0
+POCKET_D, RIM_D = MAGNET_D + 0.5, MAGNET_D + 2.5
 MAGNETS = [(W / 2, END / 2), (W / 2, H - END / 2)]
 
 # A small cable tie holds the cable below each board: two slots, joined by a
@@ -74,7 +77,7 @@ def holder():
     for x in (0, W - RAIL):
         body = body.union(box(x, 0, 0, x + RAIL, H, RAIL_TOP))
     for x, y in MAGNETS:
-        body = body.union(cyl(x, y, MAGNET_D + 2.3, 0, SKIN + MAGNET_T))
+        body = body.union(cyl(x, y, RIM_D, 0, SKIN + MAGNET_T))
     for x0, y0 in BOARDS:
         # an open cross under each board: air reaches the back of it, and a
         # soldered pin header (if there is one) has somewhere to go
@@ -102,9 +105,9 @@ def holder():
             )
         )
         for x, y in holes(x0, y0):
-            body = body.cut(cyl(x, y, PILOT, SEAT - PILOT_DEEP, SEAT + 1))
+            body = body.cut(cyl(x, y, PILOT, -1, SEAT + 1))
     for x, y in MAGNETS:
-        body = body.cut(cyl(x, y, MAGNET_D + 0.3, SKIN, SKIN + MAGNET_T + 1))
+        body = body.cut(cyl(x, y, POCKET_D, SKIN, SKIN + MAGNET_T + 1))
     outline = box(0, 0, -1, W, H, RAIL_TOP + 1).edges("|Z").fillet(1.5)
     return body.intersect(outline)
 
