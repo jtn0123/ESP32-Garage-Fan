@@ -18,12 +18,17 @@ EDGE_MARGIN = 0.6  # no tracks or vias this close to the board edge
 HOLE_MARGIN = 2.9
 # Through-hole parts the factory solders: full copper to ground, no thermal spokes.
 SOLID_GROUND_PADS = ("J2",)
+# Supply tracks to widen after routing, and the widths in mm to try, widest first.
+WIDE_NETS = ("/V_RES", "/V_MID", "/V_SYS", "/VIN_OR", "/VBAT", "/BAT_IN", "/FAN_VBUS", "/USBC_VBUS")
+WIDE_STEPS = (1.2, 1.0, 0.8, 0.6, 0.5, 0.4)
 # Sheet offset: wing (0, 0) sits here on the KiCad page.
 OX, OY = 100.0, 60.0
 
 # Wing geometry from the Adafruit board file.
 WING = (0.0, -0.381, 60.96, 40.132)  # outline incl. mounting ears
-WING_GLASS = (4.1, 8.36, 51.86, 31.28)  # active display area
+# The picture area: 48.55 x 23.705 (250 x 122 dots of 0.1942), 2.73 in from the glass's
+# left end and centred top to bottom, from the panel maker's drawing.
+WING_GLASS = (3.73, 7.97, 52.28, 31.67)
 WING_PANEL = (1.0, 5.22, 60.2, 34.42)  # the glass itself, 1.05 thick
 LONG_ROW = (6.35, 9.652)  # pin 1 (RESET), 16 pins to the right
 SHORT_ROW = (16.51, 29.972)  # pin 1 (VBAT), 12 pins to the right
@@ -188,8 +193,8 @@ LABELS = (
     ("J6 BAT", 31.0, 51.7, 0.8, 0),
     ("GARAGE FAN CONTROLLER", 16.5, 25.3, 0.9, 0),
     ("rev B", 16.5, 26.9, 0.8, 0),
-    ("C20 2.7V SUPERCAP +", 21.0, 3.4, 0.8, 0),
-    ("C21 2.7V SUPERCAP +", 17.0, 19.8, 0.8, 0),
+    ("C20 SUPERCAP 1F 3V", 21.0, 3.4, 0.8, 0),
+    ("C21 SUPERCAP 1F 3V", 17.0, 19.8, 0.8, 0),
     # test pads: each name straight above its own pad
     ("GND", 20.0, 39.2, 0.8, 0),
     ("3V3", 23.5, 39.2, 0.8, 0),

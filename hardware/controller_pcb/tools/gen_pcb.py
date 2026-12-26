@@ -5,6 +5,7 @@
   gen_pcb.py dsn     export the Specctra .dsn the autorouter reads
   gen_pcb.py ses     import the autorouter's .ses result
   gen_pcb.py finish  relay the hand-laid copper, pour ground, save
+  gen_pcb.py widen   widen the supply tracks of the routed board, pour again
   gen_pcb.py dress   refresh the 3D shapes and the documentation drawing only
   gen_pcb.py fitted  write build/fitted.kicad_pcb: the board with the display on
 
@@ -294,6 +295,79 @@ def preroute(board):
     via(board, "/GND", *pad_xy(board, "U9", "11"))
 
 
+def split(board, t, longest):
+    """Cut a track into equal pieces no longer than `longest` mm. Returns them all."""
+    # copies: the track's own points change as it is cut
+    a, b = pcbnew.VECTOR2I(t.GetStart()), pcbnew.VECTOR2I(t.GetEnd())
+    n = math.ceil(pcbnew.ToMM(t.GetLength()) / longest)
+    ends = [
+        pcbnew.VECTOR2I(a.x + round((b.x - a.x) * i / n), a.y + round((b.y - a.y) * i / n))
+        for i in range(n)
+    ] + [b]
+    t.SetEnd(ends[1])
+    pieces = [t]
+    for start, end in zip(ends[1:], ends[2:]):
+        one = pcbnew.PCB_TRACK(board)
+        one.SetStart(start)
+        one.SetEnd(end)
+        one.SetWidth(t.GetWidth())
+        one.SetLayer(t.GetLayer())
+        one.SetNet(t.GetNet())
+        board.Add(one)
+        pieces.append(one)
+    return pieces
+
+
+def widen(board):
+    """Make each supply track as wide as its neighbours allow.
+
+    The router lays them all 0.3 mm wide. Between the reservoir and the converter
+    that adds up to about as much resistance as the reservoir itself has. Tracks
+    are cut into short pieces, so one tight spot does not hold back the rest.
+    """
+    tracks = [
+        t
+        for t in board.GetTracks()
+        if t.GetClass() == "PCB_TRACK" and t.GetNetname() in L.WIDE_NETS and not t.IsLocked()
+    ]
+    pieces = [piece for t in tracks for piece in split(board, t, 1.5)]
+    copper = [(c, c.GetNetname(), c.GetBoundingBox()) for c in board.GetTracks()]
+    copper += [(p, p.GetNetname(), p.GetBoundingBox()) for p in board.GetPads()]
+    fences = [z for z in board.Zones() if z.GetIsRuleArea()]
+    holes = [
+        (p.GetEffectiveHoleShape(), p.GetBoundingBox()) for p in board.GetPads() if p.HasHole()
+    ]
+    gap, hole_gap = mm(0.16), mm(0.26)  # a hair over the board's rules
+    before = after = 0.0
+    for t in pieces:
+        layer, net = t.GetLayer(), t.GetNetname()
+        near = t.GetBoundingBox()
+        near.Inflate(mm(1.2))
+        others = [
+            c.GetEffectiveShape(layer)
+            for c, name, bounds in copper
+            if name != net and c.IsOnLayer(layer) and bounds.Intersects(near)
+        ]
+        own = (t.GetStart(), t.GetEnd())
+        drilled = [h for h, bounds in holes if bounds.Intersects(near)]
+        drilled = [h for h in drilled if not any(h.Collide(e, 0) for e in own)]
+        length = pcbnew.ToMM(t.GetLength())
+        before += length / pcbnew.ToMM(t.GetWidth())
+        for width in (w for w in L.WIDE_STEPS if mm(w) > t.GetWidth()):
+            shape = pcbnew.SHAPE_SEGMENT(t.GetStart(), t.GetEnd(), mm(width))
+            line_ = pcbnew.SEG(t.GetStart(), t.GetEnd())
+            if any(o.Collide(shape, gap) for o in others):
+                continue
+            if any(h.Collide(shape, hole_gap) for h in drilled):
+                continue
+            if any(z.Outline().Collide(line_, mm(width) // 2) for z in fences):
+                continue
+            t.SetWidth(mm(width))
+            break
+        after += length / pcbnew.ToMM(t.GetWidth())
+    print(f"supply tracks: {len(pieces)} pieces, resistance down to {100 * after / before:.0f} %")
+
+
 def models(board, root="${KIPRJMOD}"):
     """Point the footprints KiCad has no 3D shape for at the ones in 3d/."""
     n = 0
@@ -460,6 +534,7 @@ def finish():
     for t in removed:
         board.Remove(t)
     preroute(board)
+    widen(board)
     gnd = board.FindNet("/GND")
     full = (L.LEFT, L.TOP, L.RIGHT, L.BOTTOM)
     have = {z.GetZoneName() for z in board.Zones()}
@@ -469,6 +544,14 @@ def finish():
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     pcbnew.SaveBoard(BOARD, board)
     print("tracks+vias:", len(board.GetTracks()), "relaid:", len(removed))
+
+
+def widen_routed():
+    """The same on a board that was routed before, which needs no reroute."""
+    board = pcbnew.LoadBoard(BOARD)
+    widen(board)
+    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    pcbnew.SaveBoard(BOARD, board)
 
 
 def dress():
@@ -537,6 +620,12 @@ def fitted():
 
 
 if __name__ == "__main__":
-    {"place": place, "dsn": dsn, "ses": ses, "finish": finish, "dress": dress, "fitted": fitted}[
-        sys.argv[1]
-    ]()
+    {
+        "place": place,
+        "dsn": dsn,
+        "ses": ses,
+        "finish": finish,
+        "widen": widen_routed,
+        "dress": dress,
+        "fitted": fitted,
+    }[sys.argv[1]]()

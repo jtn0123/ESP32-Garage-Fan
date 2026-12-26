@@ -13,7 +13,7 @@ HIGH, WIDE, STROKE, SPACE = 4.0, 2.6, 0.9, 0.8  # one letter, and the gap to the
 _X, _Y = WIDE - STROKE, HIGH - STROKE  # the box the strokes' centre lines fill
 _R = _X / 2
 _ARCH = _Y - _R  # where the round top of A and O begins
-_SIGN = 0.7  # half a bar of + and -, which leaves AUTO room above its button
+_SIGN = 0.95  # half a bar of + and -
 
 # Each letter: straight strokes (x0, y0, x1, y1), then half rings (y of the centre,
 # +1 for the top half or -1 for the bottom). Origin: bottom left of the centre lines.

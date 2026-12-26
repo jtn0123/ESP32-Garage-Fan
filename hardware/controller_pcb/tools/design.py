@@ -74,7 +74,7 @@ part(
     "J1",
     "Connector:USB_A",
     "FAN (not USB)",
-    "Connector_USB:USB_A_Molex_67643_Horizontal",
+    "fanctl:USB_A_Jing_C46407_Horizontal",
     "C46407",
     {"1": "FAN_VBUS", "2": "FAN_DM", "3": "FAN_DP", "4": "GND", "SH": "GND"},
     "fan",
@@ -186,13 +186,14 @@ part(
 C("C1", "10u", "VIN_OR", "GND", "power")
 C("C2", "100n", "VIN_OR", "GND", "power")
 R("R2", "180k", "ILIM", "GND", "power")  # 129/150/174 mA min/typ/max
-# Two 2.7 V supercaps in series, hand-soldered, lying flat. 8 mm dia, 3.5 mm
+# Two 3.0 V supercaps in series, hand-soldered, lying flat. They share up to 5.0 V, and
+# unevenly if one is smaller, which could pass 2.7 V. 8 mm dia, 3.5 mm
 # pitch, up to 22 mm long, low ESR (well under 1 ohm each).
 SUPERCAP = "fanctl:Supercap_D8_P3.5_Flat"
 part(
     "C20",
     "Device:C_Polarized",
-    "1F 2.7V",
+    "1F 3.0V",
     SUPERCAP,
     "",
     {"1": "V_RES", "2": "V_MID"},
@@ -202,7 +203,7 @@ part(
 part(
     "C21",
     "Device:C_Polarized",
-    "1F 2.7V",
+    "1F 3.0V",
     SUPERCAP,
     "",
     {"1": "V_MID", "2": "GND"},

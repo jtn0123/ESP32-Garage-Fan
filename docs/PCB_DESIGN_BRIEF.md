@@ -126,8 +126,10 @@ its own diode, so the two 5 V supplies never meet.
 - **Current limit** (TPS2553): 150 mA nominal, 129–174 mA across tolerance.
   The board, the reservoir and the battery together can never draw more than
   that from the fan.
-- **Reservoir**: two 2.7 V supercapacitors in series with balancing resistors,
-  hand-soldered, lying flat on the board. 1 F each gives 0.5 F.
+- **Reservoir**: two 3.0 V supercapacitors in series with balancing resistors,
+  hand-soldered, lying flat on the board. 1 F each gives 0.5 F. On USB-C the pair
+  holds up to 5.0 V, split by how equal the two are, and the resistors take
+  hours to even that out, so a 2.7 V part could go slightly over its rating.
 - **Start-up hysteresis** (TLV3011B comparator driving transistor Q2): the
   converter is switched on only once its supply reaches 3.84 V and held on
   until it falls to 2.58 V. While the comparator is waking up its output
@@ -141,7 +143,12 @@ its own diode, so the two 5 V supplies never meet.
 
 The board should draw about 0.4 W, near 90 mA from the fan. That is an
 estimate. It leaves roughly 40–80 mA to refill the reservoir and charge a
-battery. If the limit ever proves too low, a board without a battery restarts
+battery. **This margin is the design's largest unproven number.** Wi-Fi transmit alone
+peaks near 340 mA at 3.3 V. The reservoir covers bursts, but a load of about 0.5 W held
+for half a minute or so, such as an update over Wi-Fi, is more than a limiter at the
+bottom of its tolerance (129 mA) passes. Without a battery there is also D4's 0.3 V to
+pay for, unless the firmware turns the charger's input regulation off (see
+"Firmware work"). If the limit ever proves too low, a board without a battery restarts
 in a loop with the fan line held LOW, which is fan off.
 
 ### Battery (optional)
@@ -156,7 +163,9 @@ in a loop with the fan line held LOW, which is fan off.
   does not protect once the charger is driving the battery pin, so the firmware
   must see a sensible battery voltage on GPIO 10 before it allows charging.
 - **TH1** on the charger's temperature pin stops charging near freezing and
-  when hot. It reads the board's temperature, not the pack's.
+  when hot. It reads the board's temperature, not the pack's. Somewhere below
+  about −12 °C the chip may take the cold thermistor for a missing one, so in
+  deep cold the firmware must stop charging itself.
 - **R26** holds charging off until the firmware drives GPIO 16 low. It pulls up
   to 3.3 V, so it has no hold while the converter is still off: for the last
   second or two of filling the reservoir the charger may pass its default
@@ -208,10 +217,14 @@ None of it is started.
 - A battery charger driver for the BQ25186 (I2C 0x6A):
   - Allow charging only if GPIO 10 shows a real battery (about 2.5 to 4.3 V).
   - Set before allowing it: 50 mA (`ICHG_CTRL` 0x4 = 0x20), stop at 4.00 V
-    (`VBAT_CTRL` 0x3 = 0x32), and long-press action "do nothing" (0x9). That pin
+    (`VBAT_CTRL` 0x3 = 0x32), and long-press action "do nothing" (`SHIP_RST` 0x9 = 0x01). That pin
     carries the thermistor here, and the default action, ship mode, would cut
-    the battery off if the board got to about 60 °C.
-  - Turn the input-voltage regulation off (`CHARGECTRL0` 0x5 = 0x2C). Its
+    the battery off if the board got to about 68 °C.
+  - Hold GPIO 16 high (no charging) when the SHT41 or the barometer reads below
+    about 5 °C, because the thermistor cannot be relied on in deep cold.
+  - **Do this one at every boot, battery or not:** turn the input-voltage
+    regulation off (`CHARGECTRL0` 0x5 = 0x2C). With it on and no battery, the board runs
+    through D4 and loses about 7 % of a small power budget. Its
     default of 4.5 V is about where the reservoir sits, so left alone it can
     keep charging from starting, or from ever finishing and disconnecting. The
     TPS2553 already limits the input.

@@ -76,16 +76,23 @@ Things only you can check, most important first.
    Adafruit's published board file for product 4814, not from your wing. Check
    the four holes (55.88 mm × 35.43 mm apart) and that the wing has sockets on
    its underside. The board carries pins, so the wing must have sockets.
-3. **Check part orientation in JLCPCB's placement preview.** JLCPCB and KiCad
-   measure rotation differently. `tools/gen_fab.py` applies the usual
-   corrections for the small chips, but the preview is the real check. Each
-   chip's pin-1 dot must sit on the board's pin-1 mark for U1–U9, Q1 and
-   Q2 must have their three legs on their three pads, and the stripe on D1, D2 and D4 must
-   match the silkscreen. The two lights, D3 and D5, have a mark on one side: it goes on
-   the left, toward the white dot. Turned round, they stay dark or show the wrong colour. The sockets J2 and J3 must open toward the bottom edge,
-   and U6 must sit square on its pads. U9 is the one to look at hardest: 2 mm square, ten
-   pins. Rotate any that are
-   wrong in their viewer.
+3. **Check every part in JLCPCB's placement preview.** JLCPCB draws parts from its
+   own library, with its own idea of "not turned" and "centre".
+   `tools/gen_fab.py` corrects for that part by part, and on paper every part
+   lands on its pads. That comparison used the library drawings as I found them on
+   2026-12-26, so the preview is the real check:
+   - Each chip's pin-1 dot sits on the board's pin-1 mark for U1–U9. **U6, the
+     barometer, is square and looks right at any angle: its dot goes top left.**
+     Look hardest at U9: 2 mm square, ten pins.
+   - Q1 and Q2 have their three legs on their three pads, and the stripe on
+     D1, D2 and D4 matches the silkscreen.
+   - The two lights, D3 and D5, have a mark on one side: it goes on the left,
+     toward the white dot. Turned round, they stay dark or show the wrong colour.
+   - U1's antenna end is level with the board's right edge, and all its pads are
+     covered. J2 and J3 open toward the bottom edge, with their legs on their pads.
+
+   If one is wrong, turn or move it in their viewer. Do not order with any part
+   off its pads.
 4. **The barometer is about $12** of the parts cost. If it is out of stock, untick U6: the firmware already
    runs without a barometer.
 5. **Stock moves.** Every part was in stock on 2026-12-25. The scarcest are the
@@ -97,8 +104,15 @@ Things only you can check, most important first.
 
 - Upload `fab/fan_controller_gerbers.zip`. It should detect 4 layers and
   69 × 61.5 mm. Leave thickness at 1.6 mm and the default layer stackup.
+- Surface finish: choose **ENIG** (gold). It is flatter than the default solder
+  coating, which matters for U9's 0.4 mm pins and for U6. It costs a little more.
 - Turn on PCB assembly, top side. Upload `fab/bom_jlcpcb.csv` and
   `fab/cpl_jlcpcb.csv`.
+- Turn on **Confirm Parts Placement**, so that they send you their picture to
+  approve before anything is soldered. If they ask to add rails along the edges,
+  say yes: parts sit close to the right and bottom edges. The rails snap off.
+- Economic or Standard assembly: take what their page allows. I could not confirm
+  that Economic takes this parts list, and Standard costs more.
 - JLCPCB makes 5 bare boards minimum and will assemble 2 of them.
 - Parts cost about $25 per board. 16 of the 33 part types are outside
   JLCPCB's stocked "basic" set and carry a loading fee each. That fee is the
@@ -114,16 +128,17 @@ Things only you can check, most important first.
 
 | Part | What to buy | Notes |
 | --- | --- | --- |
-| C20, C21 | Two 2.7 V supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (for example Eaton HV0810-2R7105-R; check diameter and lead spacing on the listing) | Bend the leads 90° and lay each one flat inside its outline. **The lead marked − goes to the round pad, + to the square pad.** Backwards destroys them |
+| C20, C21 | Two **3.0 V** supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (for example VINATech VEC3R0105QG, 8 × 13 mm; check diameter and lead spacing on the listing). Two of the same, from one order. 2.7 V ones work too, but on USB-C the weaker of an unequal pair can go slightly over its rating | Bend the leads 90° and lay each one flat inside its outline. **The lead marked − goes to the round pad, + to the square pad.** Backwards destroys them |
 | J4, J5 | 0.1 inch male pin header, 16 pins and 12 pins | Pins point up from the top of the board. Solder them with the wing plugged on so the rows stay square |
 | Standoffs | Six M2.5 × 11 mm, threaded hole in both ends, 5 mm hex (the Raspberry Pi HAT size) | Four hold the wing, two sit by the buttons. Measure the gap with the wing seated on the pins before buying. Use nylon for the two on the antenna side (right-hand edge) |
-| Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 15.9 mm | Carry the two lights to the front of the case |
-| Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 52.5 × 27.8 mm | Keeps dust off the display. Scissors cut it |
+| Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 15.9 mm | Carry the two lights to the front of the case. Sand the cut ends flat, then polish them |
+| Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 53.4 × 28.6 mm (up to 1 mm less is fine, more is not) | Keeps dust off the display. Scissors cut it |
 | Cable ties | Two, up to 4 mm wide | Hold the fan and sensor cables to the case |
-| Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°), all black | Pan heads go in from the back, flat heads from the front, where black ones blend into the faceplate. Use (black) nylon screws in the two right-hand wing positions as well |
-| Battery parts | A 1-cell pack, a JST S2B-PH-K socket (LCSC C173752), foam tape, and six M2.5 × 12 mm pan-head screws in place of the 10 mm ones | Only if you want a battery; see "The battery" |
+| Glue, tape and a drill bit | Superglue or epoxy for the magnets, **clear epoxy** for the light rods, a little clear tape, and a 3.2 mm (or 1/8 inch) drill bit | The bit is for cleaning out the rod holes, by hand |
+| Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°), all black | Pan heads go in from the back, flat heads from the front, where black ones blend into the faceplate. **Of these, two pan heads and two flat heads must be nylon**, for the two right-hand holes of the display (beside the antenna); the other four of each can be steel |
+| Battery parts | A 1-cell pack, a JST S2B-PH-K socket (LCSC C173752), 0.5 mm foam tape, and six M2.5 × 12 mm pan-head screws (two of them nylon) in place of the 10 mm ones | Only if you want a battery; see "The battery" |
 | Magnets | Six discs for the case, 10 mm diameter × 3 mm thick, neodymium, grade N52 (N42 or N35 also work, with less grip) | They hold the case to steel; see "The case". Sold in packs of 20 to 60. Metric 10 × 3, not the 3/8 × 1/8 inch size, which is too thick for the pockets |
-| Sensor holder hardware | Two more of the same magnets and four more M2.5 × 8 mm pan-head screws | Only if you print the sensor holder; see "The sensor holder" |
+| Sensor holder hardware | Two more of the same magnets, four M2.5 × 8 mm pan-head screws and two cable ties 2.5 mm wide | Only if you print the sensor holder; see "The sensor holder" |
 
 A larger supercapacitor works too, up to 3.3 F each. It rides through longer
 dips and takes longer to start: about 13 seconds with 1 F parts, about 45
@@ -242,7 +257,7 @@ file has the same geometry in 3D.
 | | (20.5, 57.0) (66.3, 57.0) | Board only, under the button strip |
 | Display wing outline | x 2.0–62.96, y 1.12–41.63 | Sits about 11 mm above the board |
 | microSD card in the wing | left edge, y 14.4–28.5, about 10 mm above the board | The card sticks out about 1.5 mm past the board's left edge. The case has a slot for it |
-| Display active area | x 6.1–53.9, y 9.9–32.8 | From Adafruit's file; measure before cutting the window |
+| Display picture area | x 5.7–54.3, y 9.5–33.2 | 48.55 × 23.7, from the panel maker's drawing. The window is 0.75 larger all round. Measure yours before printing |
 | AUTO, −, +, OFF buttons | (20.5, 47.1) (29.0, 47.1) (37.5, 47.1) (46.0, 47.1) | 5.1 mm square, 1.5 mm tall, 8.5 mm apart. The case needs plungers down to them |
 | RESET, BOOT buttons | (28.5, 56.0) (37.0, 56.0) | Same switch as the four above; the case gives them shorter caps |
 | Fan light, air quality light | (53.5, 47.1) (53.5, 52.1) | The case brings each to the front through a clear rod |
@@ -318,6 +333,8 @@ plugs and buttons in it before paying for nylon.
 
 **The faceplate.** `case_faceplate.stl` is for a filament printer with an
 ordinary 0.4 mm nozzle. It is flat, 1.2 mm thick, with letters 0.6 mm tall.
+Print it in **PETG or ASA**, not PLA: its lower left corner has no screw near it,
+and PLA would curl there in a hot garage.
 
 1. Lay it flat side down, letters up. No supports.
 2. Set every layer to 0.2 mm, the first one included.
@@ -333,26 +350,35 @@ a reprint of this one part.
 **Putting it together.**
 
 1. Glue the six magnets into the round pockets in the base (superglue or
-   epoxy, any way up). They are sealed in once the board is on.
+   epoxy, any way up) and let the glue set. The glue is what holds them down; the
+   board above only stops a loose one from getting out.
 2. Lay the board in the base. From the back, put the six 10 mm screws up
    through the base and the board into the six standoffs.
 3. Plug the wing onto its pins. It rests on four of the standoffs.
 4. Lay the window pane in its recess in the lid and put the faceplate over it.
    No glue: the faceplate holds the pane by its edges. If it rattles, put a
-   sliver of clear tape under one edge. Push a light rod through each of the two
-   small holes beside FAN and AIR, from the front, and dab clear epoxy on the
-   side of its last 3 mm before pushing it level with the faceplate. Keep both ends
-   of the rod clean; superglue can fog them. If a hole printed tight, run a 3.2 mm
-   or 1/8 inch drill through it by hand. Under the lid each rod runs in a dark
-   sleeve, so that neither light shows in the other: print the lid in black or
-   another dark colour.
-5. Hold the faceplate on with a little tape and lay the lid face-down across two books or a folded cloth, so the button
-   caps can hang through the front. On a bare table they get pushed up and
-   press the switches. Drop the caps in, wide end up: the two short ones go in
-   RST and BOOT. Lower the base and board onto it, hold the two together and
-   turn it over.
-6. Six 10 mm flat-head screws from the front, through the faceplate. Four pass through the wing's corner holes.
-   Snug, not tight: the front four clamp the display's circuit board.
+   sliver of clear tape under one edge.
+
+   Then the two light rods, **from inside the lid**: push each one up its dark
+   sleeve until about 5 mm still sticks out, put a thin smear of clear epoxy round the
+   side of that last bit, and push it until its far end is level with the front of
+   the faceplate. Wipe off what the sleeve scrapes away. The glue must hold the
+   rod to the sleeve only. **None on the faceplate**, or it can never come off again.
+   Keep both ends of the rod clean; superglue can fog them. If a hole
+   printed tight, run the 3.2 mm drill through it by hand. The sleeves keep each
+   light out of the other's rod, so print the lid in black or another dark colour.
+5. **Plug the sensor cable into the board now** and lay it out through its notch. Its
+   socket sits 3 mm inside the wall, out of reach of fingers once the case is closed.
+   Hold the faceplate on with a little tape and lay the lid face-down across two
+   books or a folded cloth, so the button caps can hang through the front. On a bare
+   table they get pushed up and press the switches. Drop the caps in, wide end up:
+   the two short ones go in RST and BOOT. Lower the base and board onto it, hold the
+   two together and turn it over.
+6. Six 10 mm flat-head screws from the front, through the faceplate. Four pass
+   through the wing's corner holes. Before tightening, look through the window: the
+   display must sit centred, with nothing of the lid resting on its glass. Then snug,
+   not tight: the heads wedge into 1 mm of printed plastic, and the front four clamp
+   the display's circuit board.
 7. Try every button, the display and the lights.
 8. With the cables plugged in, put a cable tie round the fan's plug and the tongue
    under it, behind its wider end, and another round the sensor wires and theirs. Snug
@@ -400,20 +426,20 @@ edge.
 - The magnets are placed at least 10 mm from the antenna and from the power
   converter's coil, and clear of every solder joint.
 
-**What was and was not checked.** `./case.sh` intersects every case part
-with the 3D model of the assembled board and reports no overlap; the tightest
-gaps are 0.9 mm over the display glass, 0.5 mm around the board edge, 0.4 mm between
-a light's sleeve and the USB-C socket, and
-0.5 mm between a magnet pocket's rim and a header pin's tail. The battery
-version is checked the same way with the largest pack of each shape: 0.6 mm from
-the pack to the shield, 2.2 mm from the shield to the nearest solder pin, and
-0.5 mm from the long pack to the socket above its end. That proves the drawing agrees with itself, not that a print fits: the wing's shape is from
-Adafruit's file, the connectors are drawn from their footprints, the cable
-openings are sized for ordinary moulded plugs (16.5 × 9.5 mm for the fan
-plug, 12.8 × 7 mm for USB-C, both with rounded corners), and printed parts come out up to 0.3 mm off.
-Things to try on the first print: that the fan's own plug fits its opening,
-that the buttons click without sticking, and that the display sits centred
-in the window. A file or a drill fixes small misses.
+**What was and was not checked.** `./case.sh` intersects every case part with the 3D
+model of the assembled board and reports no overlap; the tightest gaps are 0.9 mm
+over the display glass and 2.1 mm beside it, 0.5 mm around the board edge, 1.0 mm
+between the lid and the USB-C socket, and 0.5 mm between a magnet pocket's rim and a
+header pin's tail. The battery version is checked the same way with the largest pack
+of each shape: 0.6 mm from the pack to the shield, 2.2 mm from the shield to the
+nearest solder pin, and 0.5 mm from the long pack to the socket above its end. That
+proves the drawing agrees with itself, not that a print fits: the wing's shape is
+from Adafruit's file, the connectors are drawn from their footprints, the cable
+openings are sized for ordinary moulded plugs (16.5 × 9.5 mm for the fan plug, 12.8 ×
+7 mm for USB-C, both with rounded corners), and printed parts come out up to 0.3 mm
+off. Things to try on the first print: that the fan's own plug fits its opening, that
+the buttons click without sticking, and that the display sits centred in the window.
+A file or a drill fixes small misses.
 
 ## The sensor holder
 
@@ -465,11 +491,13 @@ smaller piece of steel or off the edge of it.
 What the checks do not prove: that the power stage starts on your fan, that
 the charger behaves as its datasheet says, that
 the fan accepts the new driver's signal level, that the antenna performs, or
-that every footprint matches the part JLCPCB fits. The fan socket's footprint
-was compared against the part's drawing (it fits, with its shell tabs 0.4 mm
-off the hole centres). The others are KiCad's stock footprints for those
-exact parts, except the charger's (U9) and the two lights' (D3, D5): KiCad has none,
-so they are drawn from the land patterns in their datasheets.
+that every part arrives turned the right way. The pads
+of every chip, socket, diode, light and button were laid over JLCPCB's own library
+drawing for that part number, at the position and angle in the placement file, and
+agree within a quarter of a millimetre. The footprints are KiCad's stock ones, except the
+charger's (U9) and the two lights' (D3, D5), drawn from the land patterns in
+their datasheets, and the fan socket's (J1), which is KiCad's with the two shell
+holes moved to where the ordered part has its tabs.
 
 ## Regenerating
 
@@ -497,6 +525,9 @@ K=/opt/homebrew/Caskroom/kicad/10.0.7/KiCad/KiCad.app/Contents
 "$K/Frameworks/Python.framework/Versions/Current/bin/python3" tools/gen_pcb.py dress
 ```
 
+- `route.sh` ends by widening the supply tracks wherever there is room, up to
+  1.2 mm (`widen()` in `tools/gen_pcb.py`), which halves their resistance. On a
+  board that is already routed, `tools/gen_pcb.py widen` does the same.
 - Use Freerouting **1.9.0**. Newer releases ignore the pass limit and never
   finish on this board. It opens a window for about 20 seconds while it works.
 - The router gives the same result for the same input, so if it leaves

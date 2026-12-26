@@ -8483,7 +8483,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_USB:USB_A_Molex_67643_Horizontal"
+		(property "Footprint" "fanctl:USB_A_Jing_C46407_Horizontal"
 			(at 24.13 44.45 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11490,7 +11490,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "1F 2.7V"
+		(property "Value" "1F 3.0V"
 			(at 224.155 78.74 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11620,7 +11620,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "1F 2.7V"
+		(property "Value" "1F 3.0V"
 			(at 247.015 78.74 0)
 			(show_name no)
 			(do_not_autoplace no)

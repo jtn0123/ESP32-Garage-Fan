@@ -59,7 +59,7 @@ BACK = -7.7  # outside of the back
 LID_TOP = 16.2  # outside of the lid's front, where the faceplate lies
 PLATE_T, RAISED = 1.2, 0.6  # the faceplate, and its letters: whole 0.2 mm layers
 FRONT = LID_TOP + PLATE_T  # outside of the front
-SEAM = 0.5  # the lid's skirt stops this far above the base's rim
+SEAM = 0.7  # the lid's skirt stops this far above the base's rim: it must never touch first
 LIP, LIP_T, LIP_GAP = 1.6, 1.0, 0.3  # the base's inner lip: height, thickness, slack
 STANDOFF = 2.54 + 8.5  # where the display wing's underside sits
 WING_TOP = STANDOFF + 1.6
@@ -87,7 +87,10 @@ BACK_HEAD = (6.0, 3.0)
 # cone. The cone is cut wider than the head and starts a little below the front, so
 # no head stands above it: (diameter, depth of the straight part).
 FLAT_HEAD, SINK = 4.7, (5.3, 0.2)
-BOSS, FOOT = 7.0, 10.0
+BOSS, FOOT = 7.0, 10.4  # a 10.0 foot only touches the wall along a line, a flaw in the mesh
+# The lid's posts on the display's corners: diameter, and how far their feet stay from the
+# glass. That cuts each foot open, to a C round its screw, on the side facing the glass.
+EAR_POST, GLASS_CLEAR = 5.6, 2.1
 
 # Mounting: disc magnets in pockets in the floor, sealed in by the board. They
 # stay left of the antenna (x > 62), at least 10 mm from the converter's coil
@@ -101,7 +104,7 @@ MAGNETS = [(23.0, 4.75), (46.0, 4.75), (20.0, 21.3), (21.0, 39.5), (48.0, 39.5),
 # below the board, to -4.6.
 DEEP_BACK = -18.2
 SHIELD = (-6.4, -5.2)  # bottom and top of the shield
-SHOULDER = 10.0  # post diameter below the shield
+SHOULDER = FOOT  # post diameter below the shield
 SCREW_SEAT = -6.8  # under the screw heads: 12 mm screws here, not 10
 # The largest packs that fit, (x, y, width, height, thickness): one lying across the
 # case, and a longer, narrower one standing in it, its far end under the socket J6.
@@ -156,16 +159,15 @@ PANE_BED, PANE_LEDGE = 0.6, 1.3  # depth; how far the bed reaches beyond the win
 PANE_T, PANE_SLACK = 0.5, 0.2
 # The faceplate is a little smaller than the lid all round, so that a print slightly
 # out of size still looks intended. Its holes are wider than the lid's for the same
-# reason. The words sit centred above their buttons, but for AUTO: it moves out by
-# AUTO_SHIFT to keep clear of the minus. FAN and AIR start in line, each beside its
-# light. RST and BOOT have no room for a letter this size.
+# reason. The words over the four buttons are moved sideways by WORD_SHIFT, outer ones out
+# and signs in, so that the gaps between them come out even. Centred on the buttons,
+# they read as "AUTO-" and "+OFF". FAN and AIR start in line, each beside its light.
+# RST and BOOT have no room for a letter this size.
 EDGE, PLATE_CHAMFER, LOOSE = 0.4, 0.5, 0.2
-WORD_Y, AUTO_SHIFT = BUTTONS[0][1] - 6.9, 1.2
+WORD_Y, WORD_SHIFT = BUTTONS[0][1] - 6.9, (-2.0, 0.9, -0.9, 0.8)
 WORDS = [  # text, centre x, centre y
-    ("AUTO", BUTTONS[0][0] - AUTO_SHIFT, WORD_Y),
-    ("-", BUTTONS[1][0], WORD_Y),
-    ("+", BUTTONS[2][0], WORD_Y),
-    ("OFF", BUTTONS[3][0], WORD_Y),
+    (text, x + shift, WORD_Y)
+    for text, (x, _y), shift in zip(("AUTO", "-", "+", "OFF"), BUTTONS, WORD_SHIFT)
 ]
 WORDS += [
     (text, x + 2.9 + lettering.width(text) / 2, y) for text, (x, y) in zip(("FAN", "AIR"), LIGHTS)
@@ -180,7 +182,10 @@ LED_TUNNEL = PIPE_HOLE / 2 + 1.2  # the guide blocks enclose the rods' holes
 # Below the guide blocks a dark sleeve goes on round each rod, down to just above
 # the small parts beside the LED, so that neither light shows in the other's rod.
 SLEEVE_D, SLEEVE_END = PIPE_HOLE + 2.0, 1.2
-FLANGE_Z = (6.6, 7.6)  # 0.6 below the guide: slack so the lid never presses a switch
+# The air light's sleeve is open below this height on the side that faces the USB-C
+# socket, which it would almost touch. That side faces away from the fan light.
+SLEEVE_OPEN = (1.2, 4.0)  # how far from the rod's middle, and up to what height
+FLANGE_Z = (6.3, 7.3)  # 0.9 below the guide: slack so the lid never presses a switch
 PROUD, SUNK = 1.0, -1.0  # cap tops above the front: everyday buttons, RST and BOOT
 
 
@@ -364,7 +369,7 @@ def lid():
     body = shell.cut(slab(GAP, SEAM, under)).cut(slab(GAP + LIP_T + LIP_GAP, SEAM, LIP + 0.3))
 
     for x, y in WING_HOLES:  # down onto the display's mounting ears
-        body = body.union(cyl(x, y, 5.6, WING_TOP, under + 0.1))
+        body = body.union(cyl(x, y, EAR_POST, WING_TOP, under + 0.1))
     for x, y in STRIP_HOLES:  # down onto the two standoffs by the buttons
         body = body.union(cyl(x, y, 6.0, STANDOFF, under + 0.1))
     body = body.union(guides())
@@ -375,6 +380,8 @@ def lid():
     body = body.cut(at(x0 - 0.6, y0 - 0.6, STANDOFF, x1 + 0.6, y1 + 0.6, under))
     top = GLASS_TOP + GLASS_ROOM
     body = body.cut(at(x0 - 0.2, y0 - 0.2, STANDOFF, x1 + 0.2, y1 + 0.2, top))
+    clear = GLASS_CLEAR
+    body = body.cut(at(x0 - clear, y0 - clear, STANDOFF, x1 + clear, y1 + clear, top))
 
     body = body.cut(window(window_edges(under - 0.1), under - 0.1, LID_TOP + 0.1)).cut(pane_bed())
 
@@ -385,6 +392,9 @@ def lid():
         body = body.cut(cone(x, y, SINK[0], SCREW, FRONT - SINK[1]))  # the cone's tip
     for x, y in LIGHTS:
         body = body.cut(cyl(x, y, PIPE_HOLE, SLEEVE_END - 0.1, FRONT + 0.1))
+    x, y = LIGHTS[1]
+    beside, up = SLEEVE_OPEN
+    body = body.cut(at(x - SLEEVE_D, y + beside, SLEEVE_END - 0.1, x + SLEEVE_D, y + SLEEVE_D, up))
 
     body = body.cut(opening("left", *CARD_SLOT, flare=0))
     body = body.cut(opening("left", *CARD_RECESS, depth=WALL - 1.0))
