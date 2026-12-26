@@ -76,7 +76,7 @@ WING_HOLES = [spot(r) for r in ("H1", "H2", "H3", "H4")]
 STRIP_HOLES = [spot(r) for r in ("H5", "H6")]
 BUTTONS = [spot(r) for r in ("SW1", "SW2", "SW3", "SW4")]  # AUTO, minus, plus, OFF
 SERVICE = [spot(r) for r in ("SW5", "SW6")]  # RESET, BOOT: a shorter cap
-LED = spot("D3")
+LIGHTS = [spot("D3"), spot("D5")]  # fan, level with the four buttons; air quality, under it
 
 SCREW = 2.9  # M2.5 clearance hole
 SCREW_HEAD = (5.0, 2.1)  # an M2.5 pan head, used at the back: diameter, height
@@ -153,22 +153,26 @@ PANE_T, PANE_SLACK = 0.5, 0.2
 # The faceplate is a little smaller than the lid all round, so that a print slightly
 # out of size still looks intended. Its holes are wider than the lid's for the same
 # reason. The words sit above their buttons, AUTO and OFF moved outward to clear the
-# minus and plus. RST and BOOT have no room for a letter this size.
+# minus and plus. FAN and AIR start in line, each beside its light. RST and BOOT have
+# no room for a letter this size.
 EDGE, PLATE_CHAMFER, LOOSE = 0.4, 0.5, 0.2
 WORD_Y = BUTTONS[0][1] - 6.9
-WORDS = [  # text, centre x
-    ("AUTO", BUTTONS[0][0] - 2.6),
-    ("-", BUTTONS[1][0]),
-    ("+", BUTTONS[2][0]),
-    ("OFF", BUTTONS[3][0] + 2.6),
+WORDS = [  # text, centre x, centre y
+    ("AUTO", BUTTONS[0][0] - 2.6, WORD_Y),
+    ("-", BUTTONS[1][0], WORD_Y),
+    ("+", BUTTONS[2][0], WORD_Y),
+    ("OFF", BUTTONS[3][0] + 2.6, WORD_Y),
+]
+WORDS += [
+    (text, x + 2.9 + lettering.width(text) / 2, y) for text, (x, y) in zip(("FAN", "AIR"), LIGHTS)
 ]
 GUIDE_Z = 8.2  # underside of the blocks that guide the button caps
 BORE, CAP_D, FLANGE_D, STEM_D = 6.8, 6.0, 7.8, 3.5
 GUIDE_PAD = BORE / 2 + 1.2  # block edge, from the centre of an end button
-# The status light comes up through a 3 mm clear acrylic rod, glued into the lid
-# level with the faceplate and ending just above the LED (whose top is at 0.8).
-PIPE_D, PIPE_HOLE, PIPE_END = 3.0, 3.2, 1.7
-LED_TUNNEL = PIPE_HOLE / 2 + 1.2  # the service block encloses the rod's hole
+# Each light comes up through a 3 mm clear acrylic rod, glued into the lid level
+# with the faceplate and ending just above its LED (whose top is at 0.6).
+PIPE_D, PIPE_HOLE, PIPE_END = 3.0, 3.2, 1.5
+LED_TUNNEL = PIPE_HOLE / 2 + 1.2  # the guide blocks enclose the rods' holes
 FLANGE_Z = (6.6, 7.6)  # 0.6 below the guide: slack so the lid never presses a switch
 PROUD, SUNK = 1.0, -1.0  # cap tops above the front: everyday buttons, RST and BOOT
 
@@ -282,13 +286,15 @@ def pack(which):
 
 
 def guides():
-    """Two blocks under the front that keep the six caps upright."""
-    p = GUIDE_PAD
-    (x0, y0), (x1, _y) = BUTTONS[0], BUTTONS[-1]
+    """Two blocks under the front that keep the six caps upright, and one for the light rods."""
+    p, t = GUIDE_PAD, LED_TUNNEL
+    fan, air = LIGHTS
+    x0, y0 = BUTTONS[0]
     top = LID_TOP - PLATE + 0.1
-    out = at(x0 - p, y0 - p, GUIDE_Z, x1 + p, y0 + p, top)
-    (x0, y0), (x1, _y) = SERVICE
-    out = out.union(at(x0 - p, y0 - p, GUIDE_Z, LED[0] + LED_TUNNEL, y0 + p, top))
+    out = at(x0 - p, y0 - p, GUIDE_Z, fan[0], y0 + p, top)
+    out = out.union(at(fan[0] - t, y0 - p, GUIDE_Z, fan[0] + t, air[1] + t, top))
+    x0, y0 = SERVICE[0]
+    out = out.union(at(x0 - p, y0 - p, GUIDE_Z, SERVICE[1][0] + p, y0 + p, top))
     # joined to the screw post beside it, above that post's standoff
     hx, hy = STRIP_HOLES[0]
     return out.union(at(hx + 1.0, hy - 2.5, STANDOFF + 0.5, x0 - p + 0.5, hy + 2.5, top))
@@ -358,7 +364,8 @@ def lid():
     for x, y in WING_HOLES + STRIP_HOLES:
         body = body.cut(cyl(x, y, SCREW, STANDOFF - 0.1, FRONT + 0.1))
         body = body.cut(cone(x, y, SINK[0], SCREW, FRONT - SINK[1]))  # the cone's tip
-    body = body.cut(cyl(LED[0], LED[1], PIPE_HOLE, GUIDE_Z - 0.1, FRONT + 0.1))
+    for x, y in LIGHTS:
+        body = body.cut(cyl(x, y, PIPE_HOLE, GUIDE_Z - 0.1, FRONT + 0.1))
 
     body = body.cut(opening("left", *CARD_SLOT, flare=0))
     body = body.cut(opening("left", *CARD_RECESS, depth=WALL - 1.0))
@@ -371,8 +378,8 @@ def lid():
 def lettering_raised(sink=0.0):
     """The faceplate's words, starting `sink` below its surface."""
     out = None
-    for text, x in WORDS:
-        one = lettering.word(text, x, -WORD_Y, FRONT - sink, RAISED + sink)
+    for text, x, y in WORDS:
+        one = lettering.word(text, x, -y, FRONT - sink, RAISED + sink)
         out = one if out is None else out.union(one)
     return out
 
@@ -389,7 +396,9 @@ def blank_plate():
         plate = plate.cut(cyl(x, y, SCREW + LOOSE, LID_TOP - 0.1, FRONT + 0.1))
         plate = plate.cut(cyl(x, y, SINK[0], FRONT - SINK[1], FRONT + 0.1))
         plate = plate.cut(cone(x, y, SINK[0], SCREW, FRONT - SINK[1]))
-    return plate.cut(cyl(*LED, PIPE_HOLE + LOOSE, LID_TOP - 0.1, FRONT + 0.1))
+    for x, y in LIGHTS:
+        plate = plate.cut(cyl(x, y, PIPE_HOLE + LOOSE, LID_TOP - 0.1, FRONT + 0.1))
+    return plate
 
 
 def faceplate():
@@ -410,8 +419,8 @@ def caps_fitted():
     ]
 
 
-def light_pipe():
-    return cyl(*LED, PIPE_D, PIPE_END, FRONT)
+def light_rods():
+    return [cyl(x, y, PIPE_D, PIPE_END, FRONT) for x, y in LIGHTS]
 
 
 def front_heads():
@@ -454,7 +463,7 @@ def write():
         print(f"outside with {name}: {b.xlen:.1f} x {b.ylen:.1f} x {FRONT - b.zmin:.1f} mm")
     x0, y0, x1, y1 = pane_edges()
     print(f"cut the pane to {x1 - x0 - 2 * PANE_SLACK:.1f} x {y1 - y0 - 2 * PANE_SLACK:.1f} mm")
-    print(f"cut the light rod to {FRONT - PIPE_END:.1f} mm")
+    print(f"cut the two light rods to {FRONT - PIPE_END:.1f} mm")
     for name, (shape, colour) in made.items():
         assy = cq.Assembly(name=name)
         if name == "case_faceplate":  # two colours, for the pictures
@@ -470,7 +479,7 @@ def write():
         )
         v = shape.val()
         print(f"  {name}: {v.Volume() / 1000:.1f} cm3, {len(v.Solids())} solid(s)")
-    # for the pictures only: the six caps, the light rod and the screws in place,
+    # for the pictures only: the six caps, the light rods and the screws in place,
     # and the two standoffs by the buttons (the other four come with the
     # display's shape)
     caps = posts = None
@@ -482,7 +491,8 @@ def write():
     assy = cq.Assembly(name="case_extras_fitted")
     assy.add(caps, name="caps", color=CAP)
     assy.add(posts, name="standoffs", color=NYLON)
-    assy.add(light_pipe(), name="light_rod", color=cq.Color(0.55, 0.95, 0.60))
+    for i, rod in enumerate(light_rods()):
+        assy.add(rod, name=f"light_rod_{i}", color=cq.Color(0.55, 0.95, 0.60))
     assy.add(front_heads().union(back_heads()), name="screws", color=cq.Color(0.75, 0.75, 0.78))
     assy.export(os.path.join(OUT, "case_extras_fitted.step"))
 
@@ -629,7 +639,7 @@ def check(step, battery=False):
         shapes = {"base": base(), "lid": lid(), "faceplate": faceplate()}
         for i, cap in enumerate(caps_fitted(), 1):
             shapes[f"button {i}"] = cap
-        shapes["light rod"] = light_pipe()
+        shapes["fan light rod"], shapes["air light rod"] = light_rods()
         shapes["window pane"] = pane()
         shapes["screw heads"] = front_heads().union(back_heads())
     print(f"checking {', '.join(shapes)} against {len(solids)} board solids")

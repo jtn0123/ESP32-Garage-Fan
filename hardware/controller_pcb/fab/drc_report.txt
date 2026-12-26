@@ -1,24 +1,8 @@
 ** Drc report for fan_controller.kicad_pcb **
-** Created on 2026-12-25T20:25:01 **
+** Created on 2026-12-26T01:42:31 **
 ** Report includes: Errors, Warnings, Exclusions **
 
 ** Found 7 DRC violations **
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
-    @(100.1400 mm, 120.5800 mm): Segment of J1 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
-    @(113.4600 mm, 112.4700 mm): Segment of J1 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
-    @(151.1000 mm, 119.2500 mm): Segment of J2 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
-    @(160.5000 mm, 119.2500 mm): Segment of J2 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
     @(167.0000 mm, 60.5000 mm): Segment on Edge.Cuts
@@ -31,6 +15,22 @@
     Rule: board setup constraints silk; warning
     @(167.0000 mm, 60.5000 mm): Segment on Edge.Cuts
     @(167.3500 mm, 71.7250 mm): Segment of U1 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
+    @(151.1000 mm, 119.2500 mm): Segment of J2 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
+    @(160.5000 mm, 119.2500 mm): Segment of J2 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
+    @(100.1400 mm, 120.5800 mm): Segment of J1 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(165.0000 mm, 120.0000 mm): Segment on Edge.Cuts
+    @(113.4600 mm, 112.4700 mm): Segment of J1 on F.Silkscreen
 
 ** Found 0 unconnected pads **
 

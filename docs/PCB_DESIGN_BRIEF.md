@@ -98,7 +98,8 @@ port before it runs on this board** (below).
 | Wing spare pins D11 / D12 | 47 / 21 | |
 | I2C SDA / SCL | 38 / 39 | Sensor cable, the on-board barometer (0x77) and the charger (0x6A) |
 | Buttons AUTO/MAN, −, +, OFF | 36 / 37 / 40 / 41 | To ground; use the internal pull-ups |
-| Status LED | 42 | |
+| Fan light (`STATUS_*`), red / green / blue | 42 / 14 / 15 | Drive LOW to light, so both lights are dark until the firmware runs |
+| Air quality light, red / green | 9 / 8 | The same; red and green together make amber |
 | USB D− / D+ | 19 / 20 | Service USB-C |
 | BOOT button | 0 | |
 | Spare | 17 | Test pad |
@@ -224,6 +225,15 @@ None of it is started.
     that changed. To stop charging, drive GPIO 16 high; do not rely on a register.
   - Settings in the web console: charging on/off, rate, stop voltage. Keep the
     stop voltage at or below 4.20 V in code.
+- The two lights, dimmed with PWM (five channels; the fan uses one of the
+  chip's eight). Neither can show that the fan is really turning, because the
+  fan reports nothing back.
+  - Fan: green when the fan is told to run, blue in auto, amber for a
+    warning, red for a fault such as a lost sensor, and a quick blink for every
+    button press, long before the e-ink screen can change.
+  - Air quality: green good, amber poor, red bad, dark while the air sensor
+    warms up or is missing. Use the limits the firmware already acts on.
+  - Dimmer at night, and a web setting to turn them off.
 - Battery readout: there is no fuel gauge. Show the voltage from GPIO 10 and
   "no battery" when there is none. A percentage would be a rough guess.
 - Optional: report the fan 5 V and reservoir voltages.

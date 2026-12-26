@@ -20,7 +20,7 @@ TP = "TestPoint:TestPoint_Pad_D1.5mm"
 HOLE = "MountingHole:MountingHole_2.7mm_M2.5"
 
 # LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17
-# (the battery parts 2026-12-25).
+# (the battery parts and the lights 2026-12-25).
 R_LCSC = {
     "470": "C23179",
     "1k": "C21190",
@@ -386,7 +386,11 @@ MCU = {
     "IO37": "BTN_DOWN",
     "IO40": "BTN_UP",
     "IO41": "BTN_OFF",
-    "IO42": "LED",
+    "IO42": "STATUS_R",
+    "IO14": "STATUS_G",
+    "IO15": "STATUS_B",
+    "IO9": "AIR_R",
+    "IO8": "AIR_G",
     "IO10": "SENSE_BAT",
     "IO16": "CHG_OFF",
     "IO17": "IO17",
@@ -404,10 +408,6 @@ MCU = {
     "IO5": NC,
     "IO6": NC,
     "IO7": NC,
-    "IO8": NC,
-    "IO9": NC,
-    "IO14": NC,
-    "IO15": NC,
 }
 part(
     "U1",
@@ -429,16 +429,32 @@ C("C16", "100n", "SENSE_FAN_5V", "GND", "mcu")
 R("R21", "100k", "V_RES", "SENSE_RES", "mcu")
 R("R22", "100k", "SENSE_RES", "GND", "mcu")
 C("C17", "100n", "SENSE_RES", "GND", "mcu")
-R("R23", "1k", "LED", "LED_A", "mcu")
-part(
-    "D3",
-    "Device:LED",
-    "red",
-    "LED_SMD:LED_0603_1608Metric",
-    "C2286",
-    {"2": "LED_A", "1": "GND"},
-    "mcu",
-)
+
+# ---------------------------------------------------------------- lights
+# Two three-colour LEDs: status (D3, named FAN) and air quality (D5). Each colour has its own
+# pin, which lights it when LOW, so both stay dark until the firmware drives them.
+# Green and blue need 2.6 to 2.8 V at the 1 mA they get here, so 3.3 V is enough.
+# The one-wire "smart" LEDs are not: their datasheets want 3.5 to 4.5 V.
+# D5 shows green, amber and red, so its blue is left out.
+R("R23", "470", "STATUS_R", "STATUS_RK", "lights")
+R("R29", "470", "STATUS_G", "STATUS_GK", "lights")
+R("R30", "470", "STATUS_B", "STATUS_BK", "lights")
+R("R31", "470", "AIR_R", "AIR_RK", "lights")
+R("R32", "470", "AIR_G", "AIR_GK", "lights")
+for ref, name, blue, at in (
+    ("D3", "STATUS", "STATUS_BK", (10.16, 30.48)),
+    ("D5", "AIR", NC, (45.72, 30.48)),
+):
+    part(
+        ref,
+        "Device:LED_RAGB",
+        f"{name} red/green/blue",
+        "fanctl:LED_RGB_1.6x1.5mm",
+        "C965840",
+        {"1": f"{name}_RK", "2": "+3V3", "3": f"{name}_GK", "4": blue},
+        "lights",
+        at=at,
+    )
 
 # ---------------------------------------------------------------- controls
 for ref, net, label in (
@@ -586,6 +602,7 @@ GROUPS = {
     ),
     "mcu": ((150, 125), "ESP32-S3-MINI-1-N4R2", 2, (73.66, 12.7)),
     "wing": ((270, 125), "DISPLAY WING HEADERS, SENSOR PORT, BAROMETER", 5, (5.08, 68.58)),
+    "lights": ((440, 225), "LIGHTS  -  status, and air quality", 5, (5.08, 7.62)),
     "ui": ((20, 232), "BUTTONS", 6, (5.08, 7.62)),
     "test": ((280, 225), "TEST PADS", 11, (5.08, 5.08)),
     "mech": ((20, 280), "MOUNTING HOLES", 6, (5.08, 5.08)),

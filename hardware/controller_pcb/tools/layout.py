@@ -36,6 +36,7 @@ MODELS = {
     "USB_C_Receptacle_HRO_TYPE-C-31-M-12": "usb_c_socket.step",
     "Supercap_D8_P3.5_Flat": "supercap_8x20_flat.step",
     "WSON-10-1EP_2.2x2mm_P0.4mm_EP0.9x1.5mm": "charger_wson10.step",
+    "LED_RGB_1.6x1.5mm": "led_rgb.step",
 }
 WING_MODEL = "display_wing.step"
 
@@ -145,20 +146,27 @@ PLACE = {
     "SW4": (44.0, 45.6, 0),
     "SW5": (26.5, 54.5, 0),
     "SW6": (35.0, 54.5, 0),
-    "D3": (40.35, 50.45, 0),
-    "R23": (44.5, 50.3, 0),
+    # lights, in a column right of OFF: the fan's level with the button row, the
+    # air quality's under it
+    "D3": (51.5, 45.6, 0),
+    "R23": (49.2, 45.6, 90),
+    "R29": (53.38, 45.6, 90),
+    "R30": (51.5, 47.9, 0),
+    "D5": (51.5, 50.6, 0),
+    "R31": (49.2, 50.4, 90),
+    "R32": (47.4, 50.4, 90),
     # sensor port, barometer, service USB-C
     "J3": (43.5, 56.9, 0),
     "J2": (55.8, 57.25, 0),
-    "U7": (55.6, 47.3, 0),
-    "R14": (50.8, 50.3, 90),
+    "U7": (56.25, 47.3, 0),
+    "R14": (54.7, 49.95, 0),
     "R15": (59.2, 46.0, 90),
     "D2": (63.2, 50.2, 0),
     "U6": (63.6, 46.2, 0),
     "C18": (63.6, 43.6, 0),
     "R24": (65.9, 46.2, 270),
-    "R12": (52.0, 44.2, 0),
-    "R13": (52.0, 46.0, 0),
+    "R12": (56.6, 43.0, 0),
+    "R13": (59.8, 43.0, 0),
 }
 
 # Silkscreen text at fixed spots: (text, x, y, size mm, rotation).
@@ -169,6 +177,8 @@ LABELS = (
     ("SPEED -", 27.0, 42.25, 0.8, 0),
     ("SPEED +", 35.5, 42.25, 0.8, 0),
     ("OFF", 44.0, 42.25, 0.8, 0),
+    ("FAN", 51.25, 43.7, 0.8, 0),
+    ("AIR", 51.2, 52.25, 0.8, 0),
     ("SW5 RESET", 26.5, 58.3, 0.8, 0),
     ("SW6 BOOT", 35.0, 58.3, 0.8, 0),
     ("J3 SENSORS", 43.5, 52.9, 0.8, 0),
@@ -205,17 +215,31 @@ UNDERSIDE_LABELS = (
 # What a part does, printed beside it in the nearest free spot: ref -> (text,
 # the side to prefer). tools/silk.py finds the spot.
 NAMES = {
-    "D3": ("LED", "left"),
     "J4": ("DISPLAY", "left"),
 }
-# Schematic names at fixed spots: ref -> (x, y, rotation). The four top
-# buttons carry theirs underneath, in one row.
+# Schematic names at fixed spots: ref -> (x, y, rotation). Three of the
+# top buttons carry theirs underneath, and OFF beside its name.
 REF_AT = {
     "SW1": (18.5, 49.1, 0),
     "SW2": (27.0, 49.1, 0),
     "SW3": (35.5, 49.1, 0),
-    "SW4": (44.0, 49.1, 0),
-    "D3": (40.35, 51.9, 0),
+    "SW4": (47.4, 42.25, 0),
+    "C25": (50.3, 42.55, 0),
+    # the parts round the two lights
+    "D3": (49.1, 43.7, 0),
+    "R23": (48.05, 45.6, 90),
+    "R29": (53.85, 43.7, 0),
+    "R30": (48.95, 47.9, 0),
+    "D5": (51.5, 49.1, 0),
+    "R31": (48.65, 52.25, 0),
+    "R32": (45.4, 50.4, 0),
+    "R12": (56.6, 44.15, 0),
+    "R13": (59.8, 41.85, 0),
+    "R14": (57.3, 49.95, 0),
+    "R15": (60.35, 46.0, 90),
+    "U6": (61.4, 46.4, 90),
+    "U7": (53.75, 47.9, 90),
+    "D2": (62.0, 52.55, 0),
     "R16": (7.5, 35.87, 0),
     "R17": (10.6, 35.87, 0),
     "R18": (13.7, 35.87, 0),

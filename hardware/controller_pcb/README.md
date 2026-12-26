@@ -40,7 +40,7 @@ never built.
 | `case/sensor_holder.stl` | The printed holder for the two sensor boards on their cable (one needed) |
 | `case/*.png` | Pictures of the case and the sensor holder |
 | `tools/gen_case.py`, `tools/lettering.py`, `tools/gen_sensor_holder.py`, `case.sh` | The scripts that draw the case, the letters on its faceplate and the sensor holder, and the one that also checks the case against the board and renders the pictures |
-| `3d/`, `tools/gen_3d.py` | 3D shapes for the parts KiCad has none for (module, buttons, USB-C socket, battery charger, supercapacitors, display wing), and the script that draws them |
+| `3d/`, `tools/gen_3d.py` | 3D shapes for the parts KiCad has none for (module, buttons, USB-C socket, battery charger, lights, supercapacitors, display wing), and the script that draws them |
 
 The KiCad files are generated from the two Python files, so a change goes
 into `design.py` or `layout.py` and the rest is rebuilt (last section).
@@ -57,7 +57,7 @@ what they are for:
 | SW5 RESET, SW6 BOOT | Service buttons |
 | J1 FAN ONLY / NOT USB | Fan socket |
 | J2 USB-C, J3 SENSORS, DISPLAY | Service port, sensor socket, the display's pin rows (J4, J5) |
-| LED | Status LED (D3) |
+| FAN, AIR | The two lights (D3, D5) |
 | J6 BAT, + and − | Battery socket, soldered on the underside. The underside repeats + and − in larger print |
 | GND, 3V3, VRES, EN, VBAT | Test pads, each named straight above: ground, 3.3 V, reservoir voltage, converter enable, battery voltage |
 | FAN 5V, PWM, D- | Test pads: the fan's 5 V and its two signal lines |
@@ -80,8 +80,9 @@ Things only you can check, most important first.
    measure rotation differently. `tools/gen_fab.py` applies the usual
    corrections for the small chips, but the preview is the real check. Each
    chip's pin-1 dot must sit on the board's pin-1 mark for U1–U9, Q1 and
-   Q2 must have their three legs on their three pads, and the stripe on D1, D2, D3 and D4 must
-   match the silkscreen. The sockets J2 and J3 must open toward the bottom edge,
+   Q2 must have their three legs on their three pads, and the stripe on D1, D2 and D4 must
+   match the silkscreen. The two lights, D3 and D5, have a mark on one side: it goes on
+   the left, toward the white dot. Turned round, they stay dark or show the wrong colour. The sockets J2 and J3 must open toward the bottom edge,
    and U6 must sit square on its pads. U9 is the one to look at hardest: 2 mm square, ten
    pins. Rotate any that are
    wrong in their viewer.
@@ -99,7 +100,7 @@ Things only you can check, most important first.
 - Turn on PCB assembly, top side. Upload `fab/bom_jlcpcb.csv` and
   `fab/cpl_jlcpcb.csv`.
 - JLCPCB makes 5 bare boards minimum and will assemble 2 of them.
-- Parts cost about $25 per board. 15 of the 34 part types are outside
+- Parts cost about $25 per board. 16 of the 33 part types are outside
   JLCPCB's stocked "basic" set and carry a loading fee each. That fee is the
   largest part of the bill, so expect roughly $120–150 for two assembled
   boards before shipping and duty. That figure is my estimate, and their quote
@@ -116,7 +117,7 @@ Things only you can check, most important first.
 | C20, C21 | Two 2.7 V supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (for example Eaton HV0810-2R7105-R; check diameter and lead spacing on the listing) | Bend the leads 90° and lay each one flat inside its outline. **The lead marked − goes to the round pad, + to the square pad.** Backwards destroys them |
 | J4, J5 | 0.1 inch male pin header, 16 pins and 12 pins | Pins point up from the top of the board. Solder them with the wing plugged on so the rows stay square |
 | Standoffs | Six M2.5 × 11 mm, threaded hole in both ends, 5 mm hex (the Raspberry Pi HAT size) | Four hold the wing, two sit by the buttons. Measure the gap with the wing seated on the pins before buying. Use nylon for the two on the antenna side (right-hand edge) |
-| Light rod | Clear acrylic rod, 3 mm diameter, cut to 15.7 mm | Carries the status light to the front of the case |
+| Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 15.9 mm | Carry the two lights to the front of the case |
 | Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 52.5 × 27.8 mm | Keeps dust off the display. Scissors cut it |
 | Cable ties | Two, up to 4 mm wide | Hold the fan and sensor cables to the case |
 | Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°) | Pan heads go in from the back, flat heads from the front. Use nylon screws in the two right-hand wing positions as well |
@@ -244,7 +245,7 @@ file has the same geometry in 3D.
 | Display active area | x 6.1–53.9, y 9.9–32.8 | From Adafruit's file; measure before cutting the window |
 | AUTO, −, +, OFF buttons | (20.5, 47.1) (29.0, 47.1) (37.5, 47.1) (46.0, 47.1) | 5.1 mm square, 1.5 mm tall, 8.5 mm apart. The case needs plungers down to them |
 | RESET, BOOT buttons | (28.5, 56.0) (37.0, 56.0) | Same switch as the four above; the case gives them shorter caps |
-| Status LED | (42.35, 51.95) | The case brings its light to the front through a clear rod |
+| Fan light, air quality light | (53.5, 47.1) (53.5, 52.1) | The case brings each to the front through a clear rod |
 | Fan socket (USB-A) | centred at x 8.8 on the bottom edge | 14.4 wide, 7.0 tall, sticks out 1.0 past the edge. Cable leaves downward |
 | Sensor socket (JST-SH) | centred at x 45.5 on the bottom edge | Cable leaves downward |
 | Service USB-C | centred at x 57.8 on the bottom edge | 9 wide, 3.3 tall |
@@ -263,6 +264,19 @@ The 3D shapes in `3d/` are plain blocks at datasheet sizes. The supercapacitors
 are drawn 20 mm long, the longest that suits the outline; a 1 F part is
 shorter. The wing's shape is from Adafruit's board file, not a measured wing.
 
+## The lights
+
+Two small lights that can each show several colours. What they show is up to the
+firmware, which **is not written yet**; until then both stay dark. The plan:
+
+| Light | Where | Meaning |
+| --- | --- | --- |
+| Fan (D3) | Right of OFF, level with the buttons, named FAN | Green: fan told to run. Blue: auto. Amber: warning. Red: fault. A quick blink: a button press was seen |
+| Air quality (D5) | Just under the fan light, named AIR | Green: good. Amber: poor. Red: bad |
+
+Green means the fan was told to run, not that it is turning: the fan reports
+nothing back.
+
 ## The case
 
 ![Inside the base, with the magnets](case/case_base_inside.png)
@@ -275,7 +289,7 @@ nothing is sealed against water.
 
 | Picture | Shows |
 | --- | --- |
-| `case/case_closed.png` | Front: display window; AUTO, −, +, OFF buttons; RST and BOOT below them, sunk into the front and not named on it; the status light. The clear pane is left out of the picture |
+| `case/case_closed.png` | Front: display window; AUTO, −, +, OFF buttons; RST and BOOT below them, sunk into the front and not named on it; the two lights in a column to the right of OFF, named FAN and AIR. The clear pane is left out of the picture |
 | `case/case_open.png` | Lid off |
 | `case/case_cable_end.png` | Bottom edge: fan socket, sensor socket, USB-C, and the two tongues for cable ties |
 | `case/case_back.png` | Back: flat, with six screw pockets |
@@ -325,9 +339,9 @@ a reprint of this one part.
 3. Plug the wing onto its pins. It rests on four of the standoffs.
 4. Lay the window pane in its recess in the lid and put the faceplate over it.
    No glue: the faceplate holds the pane by its edges. If it rattles, put a
-   sliver of clear tape under one edge. Push the light rod through the small hole
-   beside the buttons, level with the faceplate, with a drop of clear epoxy where
-   it enters the back of the lid. Superglue can fog it. If the hole printed tight,
+   sliver of clear tape under one edge. Push a light rod through each of the two
+   small holes beside FAN and AIR, level with the faceplate, with a drop of clear epoxy where
+   it enters the back of the lid. Superglue can fog it. If a hole printed tight,
    run a 3.2 mm or 1/8 inch drill through it by hand.
 5. Hold the faceplate on with a little tape and lay the lid face-down across two books or a folded cloth, so the button
    caps can hang through the front. On a bare table they get pushed up and
@@ -336,7 +350,7 @@ a reprint of this one part.
    turn it over.
 6. Six 10 mm flat-head screws from the front, through the faceplate. Four pass through the wing's corner holes.
    Snug, not tight: the front four clamp the display's circuit board.
-7. Try every button, the display and the light.
+7. Try every button, the display and the lights.
 8. With the cables plugged in, put a cable tie round the fan's plug and the tongue
    under it, in the notches, and another round the sensor wires and theirs. Snug
    only: do not bend the plug down or crush the wires.
@@ -441,7 +455,7 @@ smaller piece of steel or off the edge of it.
   schematic. 7 warnings remain, all "silkscreen clipped by board edge": the
   drawn outlines of the two sockets and the module hang over the edge because
   the parts do. Nothing is lost.
-- 99 parts; 77 fitted by the factory, 4 by you, plus the battery socket if you
+- 104 parts; 82 fitted by the factory, 4 by you, plus the battery socket if you
   want it. The rest are test pads and mounting holes.
 
 What the checks do not prove: that the power stage starts on your fan, that
@@ -450,8 +464,8 @@ the fan accepts the new driver's signal level, that the antenna performs, or
 that every footprint matches the part JLCPCB fits. The fan socket's footprint
 was compared against the part's drawing (it fits, with its shell tabs 0.4 mm
 off the hole centres). The others are KiCad's stock footprints for those
-exact parts, except the charger's (U9): KiCad has none, so it is drawn from the
-land pattern in TI's datasheet.
+exact parts, except the charger's (U9) and the two lights' (D3, D5): KiCad has none,
+so they are drawn from the land patterns in their datasheets.
 
 ## Regenerating
 

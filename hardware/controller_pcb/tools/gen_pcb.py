@@ -431,7 +431,7 @@ def dsn():
         f.write(
             "(rules PCB fan_controller\n  (snap_angle\n    fortyfive_degree\n  )\n"
             "  (autoroute_settings\n    (fanout off)\n    (autoroute on)\n    (postroute off)\n"
-            "    (vias on)\n    (via_costs 50)\n    (plane_via_costs 5)\n"
+            "    (vias on)\n    (via_costs 35)\n    (plane_via_costs 5)\n"
             "    (start_ripup_costs 100)\n    (start_pass_no 1)\n"
             + rule.format(name="F.Cu", on="on", way="horizontal", cost="1.0", against="2.5")
             + rule.format(name="In1.Cu", on="on", way="vertical", cost="30.0", against="30.0")
