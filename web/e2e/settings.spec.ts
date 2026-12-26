@@ -282,6 +282,23 @@ const landed = (page: import('@playwright/test').Page, id: string): Promise<bool
   }, id);
 
 /**
+ * Tap a tab and wait for the smooth scroll it starts to finish. landed() allows
+ * 2 px, so it can turn true a frame or two early, and Chrome drops a wheel that
+ * arrives inside a running smooth scroll: CI once wheeled at 2918 of 2919 px and
+ * the page never moved.
+ */
+const jumpAndRest = async (page: import('@playwright/test').Page, title: string): Promise<void> => {
+  const rested = await page.evaluateHandle(() => {
+    const done = new Promise<void>((resolve) =>
+      document.addEventListener('scrollend', () => resolve(), { once: true }),
+    );
+    return { done };
+  });
+  await page.locator('#setjump button', { hasText: title }).click();
+  await rested.evaluate((r) => r.done);
+};
+
+/**
  * Settings is ~6,000 px of scrolling on a phone, and the jump bar is the only
  * way to the bottom groups that does not flick past everything above them. A
  * tap has to land the group under the pinned bar and light its tab; scrolling
@@ -293,9 +310,9 @@ test('the jump bar takes you to a group and follows the scroll', async ({ page }
   const titles = await page.locator('#groups .gt').allTextContents();
   await expect(page.locator('#setjump button')).toHaveText(titles);
 
-  await page.locator('#setjump button', { hasText: 'DEVICE' }).click();
+  await jumpAndRest(page, 'DEVICE');
   await expect(page.locator('#setjump [aria-current]')).toHaveText('DEVICE');
-  await expect.poll(() => landed(page, 'set-device')).toBe(true);
+  expect(await landed(page, 'set-device')).toBe(true);
 
   // A wheel is a hand on the page: the tapped tab lets go and the scroll
   // position decides again.
