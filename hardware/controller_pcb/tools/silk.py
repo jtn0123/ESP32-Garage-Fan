@@ -104,6 +104,13 @@ def spots(b, w, h):
     return out
 
 
+def apart(a, b):
+    """Distance between two rectangles, 0 where they touch."""
+    dx = max(a[0] - b[2], b[0] - a[2], 0)
+    dy = max(a[1] - b[3], b[1] - a[3], 0)
+    return (dx * dx + dy * dy) ** 0.5
+
+
 def rect_at(x, y, w, h, rot):
     if rot:
         w, h = h, w
@@ -130,6 +137,8 @@ def labels(board):
     for s, x, y, size, rot in L.LABELS:
         text(board, s, x, y, size, rot)
         blocked.append(grow(rect_at(x, y, *extent(board, s, size), rot), 0.1))
+    for s, x, y, size, rot in L.UNDERSIDE_LABELS:
+        text(board, s, x, y, size, rot, layer=pcbnew.B_SilkS).SetMirrored(True)
 
     for ref, (x, y, rot) in sorted(L.REF_AT.items()):
         t = fps[ref].Reference()
@@ -147,6 +156,8 @@ def labels(board):
         for ref in sorted(fps)
         if not ref.startswith(L.NO_REFERENCE) and ref not in L.REF_AT
     ]
+    # the parts a name could be mistaken for: all but the holes, rows and pads
+    others = {r: b for r, b in bodies.items() if not r.startswith(("H", "J", "TP", "U1"))}
     size = L.NAME_SIZE
     todo = []
     for ref, s, side, is_ref in wanted:
@@ -166,7 +177,12 @@ def labels(board):
                     continue
                 if any(hit(r, o) for o in blocked):
                     continue
-                free.append((cost - (0.6 if where == side else 0.0), x, y, rot))
+                if where == side:
+                    cost -= 0.6
+                own = apart(r, bodies[ref])
+                if any(o != ref and apart(r, b) < own + 0.05 for o, b in others.items()):
+                    cost += 2.0  # reads as the neighbour's name: last resort
+                free.append((cost, x, y, rot))
             if best is None or len(free) < len(best[1]):
                 best = (item, free)
         item, free = best

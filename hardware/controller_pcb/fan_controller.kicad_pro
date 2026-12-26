@@ -319,6 +319,18 @@
     "netclass_patterns": [
       {
         "netclass": "Power",
+        "pattern": "/V_SYS"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/VBAT"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/BAT_IN"
+      },
+      {
+        "netclass": "Power",
         "pattern": "/FAN_VBUS"
       },
       {

@@ -1,13 +1,18 @@
-# Garage fan controller PCB (rev A)
+# Garage fan controller PCB (rev B)
 
 One board that replaces the Feather, the level shifter and the loose wiring.
 The why and the circuit description are in
 [docs/PCB_DESIGN_BRIEF.md](../../docs/PCB_DESIGN_BRIEF.md). This file covers
-ordering, assembly, the printed case and how to regenerate the design.
+ordering, assembly, the optional battery, the printed case and how to
+regenerate the design.
 
 **Status: designed and rule-checked, never built.** The schematic check and
 the board check pass, and nothing has been tested on hardware. The case has
 never been printed either. Read "Before you order" first.
+
+Rev B (2026-12-25) adds a battery you can fit or leave out, with a charger the
+firmware controls, and raises the current limit from 130 to 150 mA. Rev A was
+never built.
 
 ![The board with the display fitted](fab/board_with_display.png)
 
@@ -23,17 +28,19 @@ never been printed either. Read "Before you order" first.
 | `fab/bom_jlcpcb.csv`, `fab/cpl_jlcpcb.csv` | Parts list and placement file for JLCPCB assembly |
 | `fab/schematic.pdf`, `fab/assembly_top.pdf` | Schematic and a top-side drawing with part names |
 | `fab/fan_controller.step`, `fab/fan_controller_with_display.step` | 3D models for the case design: the board alone, and with the display wing on its standoffs |
-| `fab/board_top.png`, `fab/board_angle.png`, `fab/board_with_display.png` | Pictures of the same |
+| `fab/board_top.png`, `fab/board_bottom.png`, `fab/board_angle.png`, `fab/board_with_display.png` | Pictures of the same. The battery socket J6 is drawn in place in the first three |
 | `fab/erc_report.txt`, `fab/drc_report.txt` | Check results for this exact export |
 | `fan_controller.kicad_pro` / `.kicad_sch` / `.kicad_pcb` | The KiCad 10 project. Open it to look; do not edit it by hand |
 | `tools/design.py` | The circuit: every part, its JLCPCB number and what each pin connects to |
 | `tools/layout.py` | Where every part sits, the board outline and the silkscreen text |
 | `tools/silk.py` | Finds a free spot beside each part for its printed name |
-| `case/case_base.stl`, `case_lid.stl`, `case_button.stl` | The printed case: upload these to the print service (the button six times). The `.step` files are the same shapes for CAD |
+| `case/case_base.stl`, `case_lid.stl`, `case_button.stl`, `case_button_short.stl` | The printed case: upload these to the print service (the button four times, the short one twice). The `.step` files are the same shapes for CAD |
+| `case/case_faceplate.stl` | The thin front with the button names raised on it, for a filament printer: one change from black to white |
+| `case/case_base_battery.stl`, `case/case_battery_shield.stl` | Only with a battery: a deeper base used instead of `case_base.stl`, and the plate that goes over the battery |
 | `case/sensor_holder.stl` | The printed holder for the two sensor boards on their cable (one needed) |
 | `case/*.png` | Pictures of the case and the sensor holder |
-| `tools/gen_case.py`, `tools/gen_sensor_holder.py`, `case.sh` | The scripts that draw the case and the sensor holder, and the one that also checks the case against the board and renders the pictures |
-| `3d/`, `tools/gen_3d.py` | 3D shapes for the parts KiCad has none for (module, buttons, USB-C socket, supercapacitors, display wing), and the script that draws them |
+| `tools/gen_case.py`, `tools/lettering.py`, `tools/gen_sensor_holder.py`, `case.sh` | The scripts that draw the case, the letters on its faceplate and the sensor holder, and the one that also checks the case against the board and renders the pictures |
+| `3d/`, `tools/gen_3d.py` | 3D shapes for the parts KiCad has none for (module, buttons, USB-C socket, battery charger, supercapacitors, display wing), and the script that draws them |
 
 The KiCad files are generated from the two Python files, so a change goes
 into `design.py` or `layout.py` and the rest is rebuilt (last section).
@@ -46,13 +53,13 @@ what they are for:
 
 | Printed | What it is |
 | --- | --- |
-| AUTO/MAN, SPEED −, SPEED +, OFF | The four control buttons (SW1–SW4) |
+| AUTO, SPEED −, SPEED +, OFF | The four control buttons (SW1–SW4) |
 | SW5 RESET, SW6 BOOT | Service buttons |
 | J1 FAN ONLY / NOT USB | Fan socket |
 | J2 USB-C, J3 SENSORS, DISPLAY | Service port, sensor socket, the display's pin rows (J4, J5) |
 | LED | Status LED (D3) |
-| JP1 +mA | Solder jumper that raises the current limit |
-| G, 3V, VR, EN | Test pads: ground, 3.3 V, reservoir voltage, converter enable |
+| J6 BAT, + and − | Battery socket, soldered on the underside. The underside repeats + and − in larger print |
+| GND, 3V3, VRES, EN, VBAT | Test pads, each named straight above: ground, 3.3 V, reservoir voltage, converter enable, battery voltage |
 | FAN 5V, PWM, D- | Test pads: the fan's 5 V and its two signal lines |
 | TX, RX, IO17 | Test pads: serial port and the spare pin |
 
@@ -72,14 +79,18 @@ Things only you can check, most important first.
 3. **Check part orientation in JLCPCB's placement preview.** JLCPCB and KiCad
    measure rotation differently. `tools/gen_fab.py` applies the usual
    corrections for the small chips, but the preview is the real check. Each
-   chip's pin-1 dot must sit on the board's pin-1 mark for U1–U8, and the
-   stripe on D1, D2 and D3 must match the silkscreen. Rotate any that are
+   chip's pin-1 dot must sit on the board's pin-1 mark for U1–U9, Q1 and
+   Q2 must have their three legs on their three pads, and the stripe on D1, D2, D3 and D4 must
+   match the silkscreen. The sockets J2 and J3 must open toward the bottom edge,
+   and U6 must sit square on its pads. U9 is the one to look at hardest: 2 mm square, ten
+   pins. Rotate any that are
    wrong in their viewer.
-4. **The barometer is $9, not the $5 I first quoted,** and JLCPCB had 11 in
-   stock on 2026-11-17. If it is out of stock, untick U6: the firmware already
+4. **The barometer is about $12** of the parts cost. If it is out of stock, untick U6: the firmware already
    runs without a barometer.
-5. **Stock moves.** Every part was in stock on 2026-11-17. JLCPCB's order page
-   flags anything that is not.
+5. **Stock moves.** Every part was in stock on 2026-12-25. The scarcest are the
+   fan socket (570) and the start-up comparator U4 (672). Rev A's comparator,
+   a TLV3012B, had fallen to 2, which is why rev B uses a TLV3011B with a
+   transistor. JLCPCB's order page flags anything out of stock.
 
 ## Ordering at JLCPCB
 
@@ -88,11 +99,13 @@ Things only you can check, most important first.
 - Turn on PCB assembly, top side. Upload `fab/bom_jlcpcb.csv` and
   `fab/cpl_jlcpcb.csv`.
 - JLCPCB makes 5 bare boards minimum and will assemble 2 of them.
-- Parts cost about $20 per board. 14 of the 31 part types are outside
+- Parts cost about $25 per board. 15 of the 34 part types are outside
   JLCPCB's stocked "basic" set and carry a loading fee each. That fee is the
-  largest part of the bill, so expect roughly $110–140 for two assembled
+  largest part of the bill, so expect roughly $120–150 for two assembled
   boards before shipping and duty. That figure is my estimate, and their quote
   page is the real number.
+- The battery parts are all small ones on the top side and cost about $2.70 of
+  that. They stay on the board whether or not you fit a battery.
 - J1, the fan socket, is a through-hole part and adds a hand-soldering charge.
   Untick it and solder it yourself (LCSC C46407) if you want to save that.
 
@@ -103,34 +116,109 @@ Things only you can check, most important first.
 | C20, C21 | Two 2.7 V supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (for example Eaton HV0810-2R7105-R; check diameter and lead spacing on the listing) | Bend the leads 90° and lay each one flat inside its outline. **The lead marked − goes to the round pad, + to the square pad.** Backwards destroys them |
 | J4, J5 | 0.1 inch male pin header, 16 pins and 12 pins | Pins point up from the top of the board. Solder them with the wing plugged on so the rows stay square |
 | Standoffs | Six M2.5 × 11 mm, threaded hole in both ends, 5 mm hex (the Raspberry Pi HAT size) | Four hold the wing, two sit by the buttons. Measure the gap with the wing seated on the pins before buying. Use nylon for the two on the antenna side (right-hand edge) |
-| Case screws | Six M2.5 × 10 mm and six M2.5 × 8 mm, pan head | Long ones go in from the back, short ones from the front. Use nylon screws in the two right-hand wing positions as well |
+| Light rod | Clear acrylic rod, 3 mm diameter, cut to 15.7 mm | Carries the status light to the front of the case |
+| Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 52.5 × 27.8 mm | Keeps dust off the display. Scissors cut it |
+| Cable ties | Two, up to 4 mm wide | Hold the fan and sensor cables to the case |
+| Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°) | Pan heads go in from the back, flat heads from the front. Use nylon screws in the two right-hand wing positions as well |
+| Battery parts | A 1-cell pack, a JST S2B-PH-K socket (LCSC C173752), foam tape, and six M2.5 × 12 mm pan-head screws in place of the 10 mm ones | Only if you want a battery; see "The battery" |
 | Magnets | Six discs for the case, 10 mm diameter × 3 mm thick, neodymium, grade N52 (N42 or N35 also work, with less grip) | They hold the case to steel; see "The case". Sold in packs of 20 to 60. Metric 10 × 3, not the 3/8 × 1/8 inch size, which is too thick for the pockets |
 | Sensor holder hardware | Two more of the same magnets and four more M2.5 × 8 mm pan-head screws | Only if you print the sensor holder; see "The sensor holder" |
 
 A larger supercapacitor works too, up to 3.3 F each. It rides through longer
-dips and takes longer to start: about 15 seconds with 1 F parts, about 50
+dips and takes longer to start: about 13 seconds with 1 F parts, about 45
 with 3.3 F.
 
 ## First power-up
 
-Do this on USB-C first, not on the fan.
+Do this on USB-C first, not on the fan, and with no battery connected.
 
 1. Fit the supercapacitors and headers. Leave the wing off.
 2. Plug a USB-C charger into the service port. Nothing happens for about
-   15 seconds while the reservoir fills. That is the design.
-3. With a multimeter, black lead on test pad **G**: pad **VR** climbs to about
-   4.6 V, pad **EN** goes high as VR passes 3.9 V, and pad **3V** then reads
-   3.3 V.
-4. If 3V reads right, plug the board into a computer, hold BOOT, tap RESET and
+   13 seconds while the reservoir fills. That is the design.
+3. With a multimeter, black lead on test pad **GND**: pad **VRES** climbs to about
+   4.6 V, pad **EN** goes high as VRES passes 3.8 to 4.1 V, and pad **3V3** then
+   reads 3.3 V.
+4. If 3V3 reads right, plug the board into a computer, hold BOOT, tap RESET and
    flash. The firmware does not run on this board yet (see the brief).
 5. Only then connect the fan. **The fan's cable goes in the socket marked FAN
    ONLY and never into a computer.**
 
 If the board starts, runs a few seconds and restarts in a loop while on the
-fan, the fan cannot supply the 130 mA the board is set to draw. Bridge solder
-jumper **JP1** to raise the limit to about 170 mA. If the fan's own 5 V sags
-instead (the fan misbehaves when the controller is plugged in), leave JP1 open
-and enable Wi-Fi power saving in firmware.
+fan, the board is drawing more than the limiter passes. A battery carries it
+over that; so does Wi-Fi power saving in firmware. The limit is set by R2
+(180 kΩ gives 150 mA). Rev A had a jumper to raise it to about 170 mA. It is
+gone because that comes close to the 200 mA that coincided with the fan
+cycling in August.
+
+## The battery
+
+Optional. **Leave J6 and the pack off and the board works the same**, except
+that it switches off when the fan's plug does.
+
+**What it adds.** The controller, its web console and its logging stay up while
+the fan has no power. The Feather's battery history suggests about 110 mA
+average draw on the old hardware, and I expect a little less here. That makes a
+700 mAh pack last roughly 5 to 6 hours and a 3000 mAh pack about a day. Those
+are estimates from another board, not measurements of this one.
+
+**Charging is under firmware control.** U9 is a BQ25186 charger on the I2C bus.
+The planned settings, all changeable in software:
+
+| Setting | Planned | Range |
+| --- | --- | --- |
+| Charge rate | 50 mA | 5 mA to 1 A, though the 150 mA limiter caps what is really available |
+| Stop charging at | 4.00 V, about 80–85 % full | 3.5 to 4.65 V in 0.01 V steps |
+| Start again at | 3.80 V | 0.1 or 0.2 V below the stop |
+| Charging on or off | On | A separate wire turns it off in hardware too |
+
+When it reaches the stop voltage the charger disconnects the battery and the
+board runs from the fan. It does not hold the battery at a voltage, because
+that "float" is what wears a lithium cell. The battery then rests until it has
+drifted down to 3.80 V.
+
+Three things do not depend on the firmware:
+
+- Charging is off until the firmware turns it on (R26). The one exception is
+  the last second or two of filling the reservoir, before the board has 3.3 V,
+  when the charger may pass its built-in 10 mA.
+- A temperature sensor on the board (TH1) stops charging near freezing and
+  when hot. It measures the board, not the pack beneath it.
+- The charger cuts the battery off at 3.0 V. The pack's own protection board
+  is the second line.
+
+**The firmware for this is not written.** Until it is, a battery fitted here
+runs the board but never charges.
+
+**Which pack.** One cell, 3.7 V nominal, 4.2 V full, with a built-in protection
+board and a 2-pin JST-PH plug (2.0 mm). At most 45 × 38 × 6.5 mm to fit the
+deep base; 6 mm or thinner leaves about 1 mm for swelling. The common 603040
+size (40 × 30 × 6 mm, about 700 mAh) fits with room. A 3000 mAh pack works
+electrically but does not fit this case.
+
+**Check the polarity of every new pack with a meter.** Sellers wire these plugs
+both ways round. The wire that lands on the pin marked **+** must be positive.
+It is the same way round as the Feather's battery socket. Q1 blocks a
+backwards pack while the board is unpowered, but not once the charger is
+running, so:
+
+1. Unplug the fan and USB-C, and let pad VRES fall below 1 V.
+2. Measure the pack's plug, then plug it in.
+3. Measure pad **VBAT** against **GND**. It should read the pack's voltage. If it
+   reads about 0, unplug the pack: it is backwards or flat.
+
+**Fitting it.** Solder the socket on the underside, with its mouth facing the
+middle of the board. Case steps are in "With a battery" below.
+
+**Good to know.**
+
+- On battery alone the board starts only if the pack is above about 3.84 V
+  (3.7 to 3.95 V across part tolerances).
+  Below that it waits for the fan or USB-C. Once running, it keeps going down
+  to 3.0 V, then stays off until power returns, so it cannot restart in a loop.
+- With a battery the controller is already running when the fan's plug is
+  switched back on. The original wall controller never did that, and the
+  August cycling began that way. The firmware has to hold the fan line off
+  for a moment first.
 
 ## Dimensions for the case
 
@@ -147,13 +235,16 @@ file has the same geometry in 3D.
 | microSD card in the wing | left edge, y 14.4–28.5, about 10 mm above the board | The card sticks out about 1.5 mm past the board's left edge. The case has a slot for it |
 | Display active area | x 6.1–53.9, y 9.9–32.8 | From Adafruit's file; measure before cutting the window |
 | AUTO, −, +, OFF buttons | (20.5, 47.1) (29.0, 47.1) (37.5, 47.1) (46.0, 47.1) | 5.1 mm square, 1.5 mm tall, 8.5 mm apart. The case needs plungers down to them |
-| RESET, BOOT buttons | (28.5, 56.0) (37.0, 56.0) | Same switch as the four above; the case gives them the same caps |
-| Status LED | (43.0, 51.8) | |
+| RESET, BOOT buttons | (28.5, 56.0) (37.0, 56.0) | Same switch as the four above; the case gives them shorter caps |
+| Status LED | (42.35, 51.95) | The case brings its light to the front through a clear rod |
 | Fan socket (USB-A) | centred at x 8.8 on the bottom edge | 14.4 wide, 7.0 tall, sticks out 1.0 past the edge. Cable leaves downward |
-| Sensor socket (JST-SH) | centred at x 46.5 on the bottom edge | Cable leaves downward |
+| Sensor socket (JST-SH) | centred at x 45.5 on the bottom edge | Cable leaves downward |
 | Service USB-C | centred at x 57.8 on the bottom edge | 9 wide, 3.3 tall |
 | Antenna | right edge, y 1.5–43 | No metal, screws or wiring beside or over this strip |
 | Barometer | (65.6, 47.7) | Give it a vent to outside air, away from the warm centre of the board (the case has three slots beside it) |
+
+The battery socket hangs 5 mm below the board at x 30–36, y 45.5–53. Without a
+battery it is not fitted, and the ordinary base has no room for it.
 
 Heights above the board's top face: supercapacitors 8, fan socket 7, wing's
 underside about 11, display face about 14. Allow 3 mm under the board for the
@@ -168,30 +259,54 @@ shorter. The wing's shape is from Adafruit's board file, not a measured wing.
 
 ![Inside the base, with the magnets](case/case_base_inside.png)
 
-Two printed shells and six loose button caps, 74.6 × 67.1 × 23.7 mm. It
-hangs on steel by six magnets sealed inside the back. Indoor use only: the
-display window is open and nothing is sealed against water.
+Two printed shells, a thin faceplate and six loose button caps (four long, two
+short), 74.6 × 67.1 × 25.1 mm (35.6 mm deep with the battery base), plus two tongues
+that stick out 11 mm at the cable end. It hangs on steel by six magnets sealed
+inside the back. Indoor use only: a clear pane keeps dust off the display, but
+nothing is sealed against water.
 
 | Picture | Shows |
 | --- | --- |
-| `case/case_closed.png` | Front: display window; AUTO, −, +, OFF buttons; RST and BOOT buttons below them; a hole over the status LED |
+| `case/case_closed.png` | Front: display window; AUTO, −, +, OFF buttons; RST and BOOT below them, sunk into the front and not named on it; the status light. The clear pane is left out of the picture |
 | `case/case_open.png` | Lid off |
-| `case/case_cable_end.png` | Bottom edge: fan socket, sensor socket, USB-C |
+| `case/case_cable_end.png` | Bottom edge: fan socket, sensor socket, USB-C, and the two tongues for cable ties |
 | `case/case_back.png` | Back: flat, with six screw pockets |
-| `case/print_parts.png` | Every printed part laid out: base, lid, six button caps, sensor holder |
+| `case/print_parts.png` | Every printed part laid out except the two for a battery: base, lid, faceplate, six button caps (four long, two short), sensor holder |
+| `case/case_battery_parts.png`, `case/case_battery_cable_end.png` | The battery version pulled apart, and closed |
 
+Of the two sunk buttons, RST is the left one and BOOT the right one; there is no
+room beside them for letters a filament printer can make.
 RST restarts the controller the moment it is pressed, like pulling the plug.
 BOOT does nothing by itself; hold it and tap RST to put the board in flashing
-mode.
+mode. Both caps sit 1 mm below the front so a hand reaching for − does not
+restart the controller. Press them with a pen tip.
 
-**Printing.** Upload `case_base.stl`, `case_lid.stl` and `case_button.stl`
-(quantity 6, or 7 for a spare) to JLC3DP or any print service, in millimetres.
+**Printing.** Upload `case_base.stl`, `case_lid.stl`, `case_button.stl`
+(quantity 4) and `case_button_short.stl` (quantity 2) to JLC3DP or any print service, in millimetres.
 Nylon by MJF (JLC3DP calls it PA12-HP), dyed black if offered, is the safe
-choice: no supports, and it tolerates screws and flexing. No wall is thinner
-than 1.0 mm, which is JLC3DP's stated minimum for that nylon, and the moving
-fits allow for its stated ±0.3 mm. The lettering is cut 0.5 mm deep; the
-small RST and BOOT letters (2.6 mm tall) may come out soft. A home filament
-printer can make it too, lid face-down and base back-down.
+choice: no supports, and it tolerates screws and flexing. The thinnest parts
+are 1.0 mm, JLC3DP's smallest allowed wall for that nylon: the lip where the two
+halves meet and the wall behind the card slot. Fits allow for its stated
+±0.3 mm.
+
+A home filament printer can make it too, lid face-down and base back-down with
+supports under the two tongues. The narrow ledge for the window pane may sag a
+little; scrape it flat. A cheap print like that is a good first step: try the
+plugs and buttons in it before paying for nylon.
+
+**The faceplate.** `case_faceplate.stl` is for a filament printer with an
+ordinary 0.4 mm nozzle. It is flat, 1.2 mm thick, with letters 0.6 mm tall.
+
+1. Lay it flat side down, letters up. No supports.
+2. Set every layer to 0.2 mm, the first one included.
+3. Load black. In the slicer, add a filament change at the start of layer 7, the
+   first one above 1.2 mm (Bambu Studio, OrcaSlicer and PrusaSlicer: drag the
+   layer slider there and press the + beside it).
+4. Change to white when the printer stops. Only letters are left to print.
+
+For other layer heights, change at the first layer above 1.2 mm. The strokes are
+0.9 mm wide, two passes of the nozzle. Any two colours work, and new wording is
+a reprint of this one part.
 
 **Putting it together.**
 
@@ -200,27 +315,57 @@ printer can make it too, lid face-down and base back-down.
 2. Lay the board in the base. From the back, put the six 10 mm screws up
    through the base and the board into the six standoffs.
 3. Plug the wing onto its pins. It rests on four of the standoffs.
-4. Turn the lid face-down, drop a button cap into each of the six holes
-   (wide end up), lower the base and board onto it, hold the two together
-   and turn it over.
-5. Six 8 mm screws from the front. Four pass through the wing's corner holes.
+4. Lay the window pane in its recess in the lid and put the faceplate over it.
+   No glue: the faceplate holds the pane by its edges. If it rattles, put a
+   sliver of clear tape under one edge. Push the light rod through the small hole
+   beside the buttons, level with the faceplate, with a drop of clear epoxy where
+   it enters the back of the lid. Superglue can fog it. If the hole printed tight,
+   run a 3.2 mm or 1/8 inch drill through it by hand.
+5. Hold the faceplate on with a little tape and lay the lid face-down across two books or a folded cloth, so the button
+   caps can hang through the front. On a bare table they get pushed up and
+   press the switches. Drop the caps in, wide end up: the two short ones go in
+   RST and BOOT. Lower the base and board onto it, hold the two together and
+   turn it over.
+6. Six 10 mm flat-head screws from the front, through the faceplate. Four pass through the wing's corner holes.
    Snug, not tight: the front four clamp the display's circuit board.
+7. Try every button, the display and the light.
+8. With the cables plugged in, put a cable tie round the fan's plug and the tongue
+   under it, in the notches, and another round the sensor wires and theirs. Snug
+   only: do not bend the plug down or crush the wires.
 
 The memory card goes in last, through the slot in the left wall, and comes
 out the same way (a fingernail on its ridge). Take it out before lifting the
 lid: its end sits inside the wall, so the lid will not come off (or go on)
 over it.
 
+**With a battery.** Print `case_base_battery.stl` instead of `case_base.stl`,
+plus `case_battery_shield.stl`. The lid and buttons are the same.
+
+![The battery base, the battery and its shield, pulled apart](case/case_battery_parts.png)
+
+1. Glue the magnets in as above. They end level with the flat bed.
+2. Stick the pack to the bed with thin foam tape (0.5 mm), wires toward the
+   cable end, and tuck the spare wire into the space beside it.
+3. Lay the shield on the shoulders of the four corner posts, pegs up, with its
+   notch toward the cable end. It keeps the solder points under the board off
+   the pack. Do not leave it out.
+4. Bring the wires up through the notch, plug them into J6, and lower the board
+   on. No wire may be trapped under a post or a peg.
+5. Use 12 mm screws from the back, not 10 mm. The screw heads sit 11 mm deep,
+   so the screwdriver's shaft must be under 5 mm thick.
+
+Take a pack out if it ever looks puffy. Do not press the shield down on it.
+
 **Mounting.** Put it on any flat steel: the fan's frame, a steel door frame,
 a tool cabinet, or a steel plate screwed or stuck to the wall where there is
 no steel. Display upright, cables hanging down; all three leave the bottom
 edge.
 
-- The magnets sit behind 1 mm of plastic, so each holds less than its
+- The magnets sit behind 1.2 mm of plastic, so each holds less than its
   advertised pull. Six N52 discs should hold the unit (about 100 g) with a
   wide margin on bare or painted steel a millimetre or more thick. That is
   an estimate, not a measurement. It grips less on thin sheet metal, and a
-  hard tug on a cable will slide it.
+  hard tug on a cable will slide the case, though not pull on the board.
 - Steel right behind the antenna weakens Wi-Fi. The antenna is the
   right-hand edge as you face the display, and ends up about 8 mm from the
   metal. Either let the right-hand 15 mm of the case hang past the edge of
@@ -231,12 +376,15 @@ edge.
 
 **What was and was not checked.** `./case.sh` intersects every case part
 with the 3D model of the assembled board and reports no overlap; the tightest
-gaps are 0.4 mm over the display glass, 0.5 mm around the board edge and
-0.5 mm between a magnet pocket's rim and a header pin's tail. That proves the
+gaps are 0.9 mm over the display glass, 0.5 mm around the board edge and
+0.5 mm between a magnet pocket's rim and a header pin's tail. The battery
+version is checked the same way with the largest pack that fits: 0.6 mm from
+the pack to the shield and 2.2 mm from the shield to the nearest solder pin.
+That proves the
 drawing agrees with itself, not that a print fits: the wing's shape is from
 Adafruit's file, the connectors are drawn from their footprints, the cable
 openings are sized for ordinary moulded plugs (16.5 × 9.5 mm for the fan
-plug, 12.8 × 7 mm for USB-C), and printed parts come out up to 0.3 mm off.
+plug, 12.8 × 7 mm for USB-C, both with rounded corners), and printed parts come out up to 0.3 mm off.
 Things to try on the first print: that the fan's own plug fits its opening,
 that the buttons click without sticking, and that the display sits centred
 in the window. A file or a drill fixes small misses.
@@ -253,6 +401,7 @@ read room air and not the controller's warmth. It has never been printed.
 - The boards stand side by side with their cable sockets at top and bottom,
   8 mm off the steel on posts, with an opening behind each one. Hang it with
   the side walls upright so air can rise through it.
+- The screw holes go right through, so blow any loose powder out of them first.
 - Glue a magnet into each round pocket, any way up. The pull is taken by the
   plastic behind the magnet, not the glue.
 - Each board is held by M2.5 × 8 mm screws that cut their own thread in the
@@ -284,15 +433,17 @@ smaller piece of steel or off the edge of it.
   schematic. 7 warnings remain, all "silkscreen clipped by board edge": the
   drawn outlines of the two sockets and the module hang over the edge because
   the parts do. Nothing is lost.
-- 86 parts; 65 fitted by the factory, 4 by you. The rest are test pads,
-  mounting holes and the solder jumper.
+- 99 parts; 77 fitted by the factory, 4 by you, plus the battery socket if you
+  want it. The rest are test pads and mounting holes.
 
 What the checks do not prove: that the power stage starts on your fan, that
+the charger behaves as its datasheet says, that
 the fan accepts the new driver's signal level, that the antenna performs, or
 that every footprint matches the part JLCPCB fits. The fan socket's footprint
 was compared against the part's drawing (it fits, with its shell tabs 0.4 mm
 off the hole centres). The others are KiCad's stock footprints for those
-exact parts.
+exact parts, except the charger's (U9): KiCad has none, so it is drawn from the
+land pattern in TI's datasheet.
 
 ## Regenerating
 
@@ -306,7 +457,7 @@ FREEROUTING_JAR=/path/to/freerouting-1.9.0.jar ./route.sh   # route, pour, check
 ./case.sh       # redraw the case and sensor holder in case/, check the case against the board, render both
 ```
 
-`case.sh` needs `uv`, which fetches CadQuery by itself. The case's sizes are
+`case.sh` needs `uv`, which fetches CadQuery and ReportLab by itself. The case's sizes are
 the named numbers at the top of `tools/gen_case.py`.
 
 Two things need no reroute:
@@ -322,10 +473,17 @@ K=/opt/homebrew/Caskroom/kicad/10.0.7/KiCad/KiCad.app/Contents
 
 - Use Freerouting **1.9.0**. Newer releases ignore the pass limit and never
   finish on this board. It opens a window for about 20 seconds while it works.
-- The router does not give the same result twice. After any reroute, read the
+- The router gives the same result for the same input, so if it leaves
+  something unconnected, change a cost in `dsn()` in `tools/gen_pcb.py` a little
+  and run it again. After any reroute, read the
   last lines `route.sh` prints: it must say 0 unconnected, and `fab.sh` refuses
   to export while the board check has errors.
 - Signals stay on the top and bottom layers. Layer 2 is an unbroken ground
   plane and layer 3 an unbroken 3.3 V plane.
-- The few connections laid by hand (the converter's power loop, the USB-C data
-  links) are in `preroute()` in `tools/gen_pcb.py`.
+- Freerouting's polishing pass is switched off because it never
+  ends on this board.
+- One track (EN, beside J6) was moved about 1 mm by hand after routing, to
+  leave the battery socket's ground pin its full copper. If a reroute reports
+  "starved thermal" at J6, do the same.
+- The connections laid by hand (the converter's power loop, its ground and its
+  voltage-sensing pair, the charger's power pins, the USB-C data links) are in `preroute()` in `tools/gen_pcb.py`.

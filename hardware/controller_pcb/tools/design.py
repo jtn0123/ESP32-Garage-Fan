@@ -19,7 +19,8 @@ TACT = "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"
 TP = "TestPoint:TestPoint_Pad_D1.5mm"
 HOLE = "MountingHole:MountingHole_2.7mm_M2.5"
 
-# LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17.
+# LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17
+# (the battery parts 2026-12-25).
 R_LCSC = {
     "470": "C23179",
     "1k": "C21190",
@@ -29,7 +30,6 @@ R_LCSC = {
     "47k": "C25819",
     "100k": "C25803",
     "180k": "C22827",
-    "210k": "C22952",
     "620k": "C23219",
     "1M": "C22935",
     "2M": "C22976",
@@ -163,7 +163,8 @@ part(
 )
 
 # ---------------------------------------------------------------- power
-# VIN_OR -> 130 mA limiter -> supercap reservoir -> buck-boost -> 3.3 V
+# VIN_OR -> 150 mA limiter -> supercap reservoir -> charger and its bypass
+# diode -> buck-boost -> 3.3 V
 part(
     "U2",
     "fanctl:TPS2553DRV",
@@ -184,20 +185,7 @@ part(
 )
 C("C1", "10u", "VIN_OR", "GND", "power")
 C("C2", "100n", "VIN_OR", "GND", "power")
-R("R2", "210k", "ILIM", "GND", "power")  # 110/130/150 mA min/typ/max
-# Bridging JP1 with solder puts 620k across R2: 148/171/198 mA. Leave it open
-# unless the board brown-out cycles on the fan's supply.
-part(
-    "JP1",
-    "Jumper:SolderJumper_2_Open",
-    "more current",
-    "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm",
-    "",
-    {"1": "ILIM", "2": "ILIM_HI"},
-    "power",
-    note="solder bridge, normally open",
-)
-R("R25", "620k", "ILIM_HI", "GND", "power")
+R("R2", "180k", "ILIM", "GND", "power")  # 129/150/174 mA min/typ/max
 # Two 2.7 V supercaps in series, hand-soldered, lying flat. 8 mm dia, 3.5 mm
 # pitch, up to 22 mm long, low ESR (well under 1 ohm each).
 SUPERCAP = "fanctl:Supercap_D8_P3.5_Flat"
@@ -223,23 +211,36 @@ part(
 )
 R("R3", "47k", "V_RES", "V_MID", "power")  # balancing
 R("R4", "47k", "V_MID", "GND", "power")
-# Enable with hysteresis: on at 3.87 V rising, off at 2.58 V falling.
+# Enable with hysteresis: on at 3.84 V rising, off at 2.58 V falling. U4's
+# output only pulls down, and floats while its supply comes up, so it drives
+# the converter through Q2: floating means Q2 off, converter off.
 part(
     "U4",
-    "fanctl:TLV3012B",
-    "TLV3012BIDBVR",
+    "fanctl:TLV3011B",
+    "TLV3011BIDBVR",
     SOT23_6,
-    "C20345924",
-    {"OUT": "BB_EN", "V-": "GND", "IN+": "EN_SENSE", "IN-": "VREF", "REF": "VREF", "V+": "V_RES"},
+    "C20345920",
+    {"OUT": "EN_N", "V-": "GND", "IN+": "VREF", "IN-": "EN_SENSE", "REF": "VREF", "V+": "V_SYS"},
     "power",
     at=(55.88, 12.7),
 )
-C("C7", "100n", "V_RES", "GND", "power")
-R("R5", "1M", "V_RES", "EN_SENSE", "power")
+part(
+    "Q2",
+    "Transistor_FET:AO3401A",
+    "AO3401A",
+    "Package_TO_SOT_SMD:SOT-23",
+    "C15127",
+    {"D": "BB_EN", "S": "V_SYS", "G": "EN_N"},
+    "power",
+    at=(20.32, 38.1),
+)
+R("R25", "1M", "V_SYS", "EN_N", "power")
+C("C7", "100n", "V_SYS", "GND", "power")
+R("R5", "1M", "V_SYS", "EN_SENSE", "power")
 R("R6", "620k", "EN_SENSE", "GND", "power")
 R("R7", "2M", "BB_EN", "EN_SENSE", "power")
 C("C8", "1n", "EN_SENSE", "GND", "power")
-R("R8", "1M", "BB_EN", "GND", "power")
+R("R8", "100k", "BB_EN", "GND", "power")  # low enough to swamp Q2's leakage
 part(
     "U3",
     "fanctl:TPS63020DSJ",
@@ -247,7 +248,7 @@ part(
     "Package_DFN_QFN:DFN-14-1EP_3x4mm_P0.5mm_EP1.7x3.3mm",
     "C15483",
     {
-        "VIN": "V_RES",
+        "VIN": "V_SYS",
         "VINA": "VINA",
         "EN": "BB_EN",
         "PS/SYNC": "GND",
@@ -262,8 +263,8 @@ part(
     "power",
     at=(106.68, 15.24),
 )
-C("C5", "22u", "V_RES", "GND", "power")
-C("C6", "22u", "V_RES", "GND", "power")
+C("C5", "22u", "V_SYS", "GND", "power")
+C("C6", "22u", "V_SYS", "GND", "power")
 C("C9", "100n", "VINA", "GND", "power")  # must stay <= 220 nF
 part(
     "L1",
@@ -279,6 +280,88 @@ C("C11", "22u", "+3V3", "GND", "power")
 C("C12", "22u", "+3V3", "GND", "power")
 R("R9", "1M", "+3V3", "FB", "power")
 R("R10", "180k", "FB", "GND", "power")  # 0.5 V * (1 + 1M/180k) = 3.28 V
+
+# ----------------------------------------------------- battery (optional)
+# U9 sits between the reservoir and the converter. On the fan or USB-C it
+# passes the reservoir to V_SYS and charges the battery; when the reservoir
+# drops below the battery it switches V_SYS to the battery. Charge rate (5 mA
+# up), stop voltage and on/off are set over I2C (address 0x6A).
+#
+# No battery fitted: D4 feeds V_SYS straight from the reservoir, so the board
+# never depends on what the charger does with an empty battery pin. With a
+# battery it is reverse-biased and keeps the battery out of the supercaps.
+part(
+    "U9",
+    "fanctl:BQ25186DLH",
+    "BQ25186DLHR",
+    "fanctl:WSON-10-1EP_2.2x2mm_P0.4mm_EP0.9x1.5mm",
+    "C44639442",
+    {
+        "IN": "V_RES",
+        "SYS": "V_SYS",
+        "BAT": "VBAT",
+        "/PG": NC,
+        "/CE": "CHG_OFF",
+        "GND": "GND",
+        "TS/MR": "BAT_TS",
+        "SDA": "SDA",
+        "SCL": "SCL",
+        "/INT": NC,
+        "EP": "GND",
+    },
+    "battery",
+    at=(25.4, 12.7),
+)
+# Reverse-polarity guard: a pack wired backwards turns Q1 off.
+part(
+    "Q1",
+    "Transistor_FET:AO3401A",
+    "AO3401A",
+    "Package_TO_SOT_SMD:SOT-23",
+    "C15127",
+    {"D": "BAT_IN", "S": "VBAT", "G": "GND"},
+    "battery",
+    at=(81.28, 12.7),
+)
+# Fitted by hand on the underside, and only when a battery is used. Pin 1 is
+# the battery's +, the same way round as the Feather's battery socket.
+part(
+    "J6",
+    "Connector_Generic:Conn_01x02",
+    "BATTERY (optional)",
+    "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal",
+    "C173752",
+    {"1": "BAT_IN", "2": "GND"},
+    "battery",
+    at=(116.84, 12.7),
+    note="hand-solder",
+)
+part(
+    "D4",
+    "Device:D_Schottky",
+    "B5819W",
+    "Diode_SMD:D_SOD-123",
+    "C8598",
+    {"2": "V_RES", "1": "V_SYS"},
+    "battery",
+)
+# Stops charging near freezing and when hot, whatever the firmware asks for.
+part(
+    "TH1",
+    "Device:Thermistor_NTC",
+    "10k NTC",
+    R0603,
+    "C13564",
+    {"1": "BAT_TS", "2": "GND"},
+    "battery",
+)
+C("C22", "1u", "V_RES", "GND", "battery")
+C("C23", "10u", "V_SYS", "GND", "battery")
+C("C24", "1u", "VBAT", "GND", "battery")
+R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # no charging until the firmware pulls it low
+R("R27", "1M", "VBAT", "SENSE_BAT", "battery")
+R("R28", "1M", "SENSE_BAT", "GND", "battery")
+C("C25", "100n", "SENSE_BAT", "GND", "battery")
 
 # ---------------------------------------------------------------- MCU
 MCU = {
@@ -304,6 +387,8 @@ MCU = {
     "IO40": "BTN_UP",
     "IO41": "BTN_OFF",
     "IO42": "LED",
+    "IO10": "SENSE_BAT",
+    "IO16": "CHG_OFF",
     "IO17": "IO17",
     "IO18": "FAN_PWM",
     "USB_D-": "USB_DM",
@@ -321,10 +406,8 @@ MCU = {
     "IO7": NC,
     "IO8": NC,
     "IO9": NC,
-    "IO10": NC,
     "IO14": NC,
     "IO15": NC,
-    "IO16": NC,
 }
 part(
     "U1",
@@ -458,18 +541,31 @@ R("R13", "4.7k", "+3V3", "SCL", "wing")
 
 # ---------------------------------------------------------------- test pads
 for i, net in enumerate(
-    ("GND", "+3V3", "V_RES", "FAN_VBUS", "FAN_DP", "FAN_DM", "TXD0", "RXD0", "IO17", "BB_EN"), 1
+    (
+        "GND",
+        "+3V3",
+        "V_RES",
+        "FAN_VBUS",
+        "FAN_DP",
+        "FAN_DM",
+        "TXD0",
+        "RXD0",
+        "IO17",
+        "BB_EN",
+        "VBAT",
+    ),
+    1,
 ):
     part(f"TP{i}", "Connector:TestPoint", net, TP, "", {"1": net}, "test")
 for i in range(1, 7):
     part(f"H{i}", "Mechanical:MountingHole", "M2.5", HOLE, "", {}, "mech")
 
 # Nets that need an explicit "this is a supply" marker for the rule check.
-POWER_FLAGS = ("GND", "+3V3", "FAN_VBUS", "USBC_VBUS", "V_RES")
+POWER_FLAGS = ("GND", "+3V3", "FAN_VBUS", "USBC_VBUS", "V_RES", "V_SYS")
 
-REV = "A"
+REV = "B"
 # Bare copper or holes: nothing to buy or place.
-NOT_IN_BOM = ("TP", "H", "JP", "#")
+NOT_IN_BOM = ("TP", "H", "#")
 
 # Schematic sheet: group origin (mm), title, two-pin parts per row, and where
 # the row of two-pin parts starts relative to the origin.
@@ -482,10 +578,16 @@ GROUPS = {
         12,
         (5.08, 50.8),
     ),
+    "battery": (
+        (440, 125),
+        "OPTIONAL BATTERY  -  I2C charger, bypass diode, reverse guard",
+        6,
+        (5.08, 45.72),
+    ),
     "mcu": ((150, 125), "ESP32-S3-MINI-1-N4R2", 2, (73.66, 12.7)),
     "wing": ((270, 125), "DISPLAY WING HEADERS, SENSOR PORT, BAROMETER", 5, (5.08, 68.58)),
     "ui": ((20, 232), "BUTTONS", 6, (5.08, 7.62)),
-    "test": ((280, 225), "TEST PADS", 10, (5.08, 5.08)),
+    "test": ((280, 225), "TEST PADS", 11, (5.08, 5.08)),
     "mech": ((20, 280), "MOUNTING HOLES", 6, (5.08, 5.08)),
 }
 FLOW_PITCH = {"test": 12.7, "mech": 12.7}
