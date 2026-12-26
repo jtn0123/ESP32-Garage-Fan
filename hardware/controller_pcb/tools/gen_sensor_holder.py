@@ -42,7 +42,7 @@ W = 2 * (RAIL + SIDE) + 2 * BOARD_W + BETWEEN
 H = BOARD_L + 2 * END
 BOARDS = [(RAIL + SIDE, END), (RAIL + SIDE + BOARD_W + BETWEEN, END)]  # bottom-left corners
 
-POST = 5.0
+POST = 6.0
 # an M2.5 x 8 screw cuts its own thread in the nylon; the hole goes right through
 # so powder left by the printer comes out and the screw cannot bottom
 PILOT = 2.1

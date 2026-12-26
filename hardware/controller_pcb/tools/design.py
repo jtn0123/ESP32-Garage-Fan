@@ -330,7 +330,7 @@ part(
     "J6",
     "Connector_Generic:Conn_01x02",
     "BATTERY (optional)",
-    "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal",
+    "fanctl:JST_S2B-PH-K_Horizontal_0.8mm_Holes",
     "C173752",
     {"1": "BAT_IN", "2": "GND"},
     "battery",

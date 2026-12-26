@@ -15320,7 +15320,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal"
+		(property "Footprint" "fanctl:JST_S2B-PH-K_Horizontal_0.8mm_Holes"
 			(at 556.26 137.16 0)
 			(show_name no)
 			(do_not_autoplace no)

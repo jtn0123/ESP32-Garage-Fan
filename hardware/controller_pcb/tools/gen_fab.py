@@ -42,6 +42,11 @@ JLC_FIX = {
 }
 
 
+# KiCad has no footprint named after the S3 module; the S2's has the same pads. Said
+# plainly in the parts list, so that nobody at the factory queries it.
+BOM_NAME = {"ESP32-S2-MINI-1": "ESP32-S3-MINI-1"}
+
+
 def fitted():
     """Parts the factory places, and the ones it does not."""
     yes, no = [], []
@@ -78,7 +83,7 @@ def bom(parts):
                 [
                     " / ".join(row["values"]),
                     ",".join(sorted(row["refs"], key=natural)),
-                    row["fp"],
+                    BOM_NAME.get(row["fp"], row["fp"]),
                     key,
                 ]
             )

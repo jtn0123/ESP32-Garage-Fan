@@ -103,7 +103,7 @@ PLACE = {
     "D1": (11.0, 38.2, 0),
     "R1": (7.5, 32.9, 0),
     "C3": (10.6, 32.9, 0),
-    "C4": (13.7, 32.9, 0),
+    "C4": (6.5, 39.75, 90),  # beside U5, whose supply pin it steadies
     "R16": (7.5, 34.7, 0),
     "R17": (10.6, 34.7, 0),
     "R18": (13.7, 34.7, 0),
@@ -149,8 +149,8 @@ PLACE = {
     "SW2": (27.0, 45.6, 0),
     "SW3": (35.5, 45.6, 0),
     "SW4": (44.0, 45.6, 0),
-    "SW5": (26.5, 54.5, 0),
-    "SW6": (35.0, 54.5, 0),
+    "SW5": (27.0, 54.5, 0),
+    "SW6": (35.5, 54.5, 0),
     # lights, in a column right of OFF: the fan's level with the button row, the
     # air quality's under it
     "D3": (51.5, 45.6, 0),
@@ -174,22 +174,23 @@ PLACE = {
     "R13": (59.8, 43.0, 0),
 }
 
-# Silkscreen text at fixed spots: (text, x, y, size mm, rotation).
+# Silkscreen text at fixed spots: (text, x, y, size mm, rotation). JLCPCB promises
+# sharp letters from 1.0 mm: what a wrong connection would damage gets that size.
 LABELS = (
-    ("J1 FAN ONLY", 19.4, 50.6, 0.8, 0),
-    ("NOT USB", 19.4, 52.0, 0.8, 0),
+    ("J1 FAN ONLY", 20.4, 50.5, 1.0, 0),
+    ("NOT USB", 20.0, 52.0, 1.0, 0),
     ("AUTO", 18.5, 42.25, 0.8, 0),
     ("SPEED -", 27.0, 42.25, 0.8, 0),
     ("SPEED +", 35.5, 42.25, 0.8, 0),
     ("OFF", 44.0, 42.25, 0.8, 0),
     ("FAN", 51.25, 43.7, 0.8, 0),
     ("AIR", 51.2, 52.25, 0.8, 0),
-    ("SW5 RESET", 26.5, 58.3, 0.8, 0),
-    ("SW6 BOOT", 35.0, 58.3, 0.8, 0),
+    ("SW5 RESET", 27.0, 58.3, 0.8, 0),
+    ("SW6 BOOT", 35.5, 58.3, 0.8, 0),
     ("J3 SENSORS", 43.5, 52.9, 0.8, 0),
     ("J2 USB-C", 55.8, 51.2, 0.8, 0),
-    ("+", 28.4, 50.2, 0.8, 0),
-    ("-", 33.6, 50.2, 0.8, 0),
+    ("+", 28.3, 50.2, 1.0, 0),
+    ("-", 33.7, 50.2, 1.0, 0),
     ("J6 BAT", 31.0, 51.7, 0.8, 0),
     ("GARAGE FAN CONTROLLER", 16.5, 25.3, 0.9, 0),
     ("rev B", 16.5, 26.9, 0.8, 0),
@@ -213,8 +214,8 @@ LABELS = (
 UNDERSIDE_LABELS = (
     ("+", 26.9, 50.2, 1.0, 0),
     ("-", 35.1, 50.2, 1.0, 0),
-    ("J6 BATTERY: 1-CELL LI-ION, 4.2 V", 31.0, 53.2, 0.9, 0),
-    ("CHECK + AND - FIRST", 31.0, 54.7, 0.9, 0),
+    ("J6 BATTERY: 1-CELL LI-ION, 4.2 V", 31.0, 53.2, 1.0, 0),
+    ("CHECK + AND - FIRST", 31.0, 54.9, 1.0, 0),
 )
 
 # What a part does, printed beside it in the nearest free spot: ref -> (text,

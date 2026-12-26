@@ -28,7 +28,7 @@ VIEW="--quality high --background opaque --perspective -w 1600 -h 1100"
   "$CLI" pcb render --side top $VIEW --rotate -50,0,-25 --zoom 0.75 -o case/case_open.png build/cased_open.kicad_pcb
   "$CLI" pcb render --side top $VIEW --rotate -78,0,0 --zoom 0.75 -o case/case_cable_end.png build/cased.kicad_pcb
   "$CLI" pcb render --side bottom $VIEW --zoom 0.75 -o case/case_back.png build/cased.kicad_pcb
-  "$CLI" pcb render --side top $VIEW --rotate -78,0,0 --zoom 0.75 -o case/case_battery_cable_end.png build/cased_battery.kicad_pcb
+  "$CLI" pcb render --side top $VIEW --rotate -76,0,0 --zoom 0.75 -o case/case_battery_cable_end.png build/cased_battery.kicad_pcb
 } 2>/dev/null >/dev/null || echo "render failed"
 $CQ tools/gen_case.py inside case/case_base_inside.png 2>/dev/null >/dev/null || echo "inside picture failed"
 $CQ tools/gen_case.py battery case/case_battery_parts.png 2>/dev/null >/dev/null || echo "battery picture failed"

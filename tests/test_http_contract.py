@@ -32,7 +32,7 @@ CONSOLE = ROOT / "web" / "dist" / "console.html"
 
 
 def _pick_port() -> int:
-    """A free port, chosen at import time.
+    """A free port, for the mock fixture to try.
 
     This used to be a hardcoded 8099, and the fixture SKIPPED when something
     already held it -- so a stray dogfooding mock (or a parallel run) turned
@@ -44,8 +44,8 @@ def _pick_port() -> int:
         return int(s.getsockname()[1])
 
 
-PORT = _pick_port()
-BASE = f"http://127.0.0.1:{PORT}"
+# Set by the mock fixture once its server is really listening.
+BASE = ""
 
 # The knob table itself, so the reset-coverage test below compares against the
 # mock's own definition rather than a second copy of the list that would drift.
@@ -58,23 +58,43 @@ def _free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
-@pytest.fixture(scope="module")
-def mock() -> Iterator[subprocess.Popen[bytes]]:
-    if not CONSOLE.exists():
-        pytest.skip("web/dist/console.html not built")
+def _start_mock(port: int) -> subprocess.Popen[bytes] | None:
+    """The mock, listening on this port, or None if it lost the port to someone else."""
     proc = subprocess.Popen(
         [sys.executable, str(MOCK)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
-        env={**os.environ, "MOCK_PORT": str(PORT)},
+        env={**os.environ, "MOCK_PORT": str(port)},
     )
-    for _ in range(50):
+    for _ in range(100):
         time.sleep(0.1)
-        if not _free(PORT):
+        if proc.poll() is not None:
+            _, raw = proc.communicate()
+            err = (raw or b"").decode(errors="replace")
+            assert "Address already in use" in err, f"mock device did not start:\n{err[-2000:]}"
+            return None
+        if not _free(port):
+            return proc
+    proc.kill()
+    proc.communicate()
+    pytest.fail("mock device did not start in 10 seconds")
+
+
+@pytest.fixture(scope="module")
+def mock() -> Iterator[subprocess.Popen[bytes]]:
+    if not CONSOLE.exists():
+        pytest.skip("web/dist/console.html not built")
+    global BASE
+    # A free port can be taken before the mock binds it: by another xdist worker, or
+    # by any outgoing connection. That mock exits at once, so try another port.
+    for _ in range(5):
+        port = _pick_port()
+        proc = _start_mock(port)
+        if proc is not None:
             break
     else:
-        proc.terminate()
         pytest.fail("mock device did not start")
+    BASE = f"http://127.0.0.1:{port}"
     yield proc
     proc.terminate()
     # communicate(), not wait() then read(): nothing drains the stderr pipe
