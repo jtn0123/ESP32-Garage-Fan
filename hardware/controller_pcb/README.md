@@ -120,7 +120,7 @@ Things only you can check, most important first.
 | Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 15.9 mm | Carry the two lights to the front of the case |
 | Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 52.5 × 27.8 mm | Keeps dust off the display. Scissors cut it |
 | Cable ties | Two, up to 4 mm wide | Hold the fan and sensor cables to the case |
-| Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°) | Pan heads go in from the back, flat heads from the front. Use nylon screws in the two right-hand wing positions as well |
+| Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°), all black | Pan heads go in from the back, flat heads from the front, where black ones blend into the faceplate. Use (black) nylon screws in the two right-hand wing positions as well |
 | Battery parts | A 1-cell pack, a JST S2B-PH-K socket (LCSC C173752), foam tape, and six M2.5 × 12 mm pan-head screws in place of the 10 mm ones | Only if you want a battery; see "The battery" |
 | Magnets | Six discs for the case, 10 mm diameter × 3 mm thick, neodymium, grade N52 (N42 or N35 also work, with less grip) | They hold the case to steel; see "The case". Sold in packs of 20 to 60. Metric 10 × 3, not the 3/8 × 1/8 inch size, which is too thick for the pockets |
 | Sensor holder hardware | Two more of the same magnets and four more M2.5 × 8 mm pan-head screws | Only if you print the sensor holder; see "The sensor holder" |
@@ -308,7 +308,7 @@ restart the controller. Press them with a pen tip.
 Nylon by MJF (JLC3DP calls it PA12-HP), dyed black if offered, is the safe
 choice: no supports, and it tolerates screws and flexing. The thinnest parts
 are 1.0 mm, JLC3DP's smallest allowed wall for that nylon: the lip where the two
-halves meet and the wall behind the card slot. Fits allow for its stated
+halves meet, the wall behind the card slot and the sleeves round the light rods. Fits allow for its stated
 ±0.3 mm.
 
 A home filament printer can make it too, lid face-down and base back-down with
@@ -340,9 +340,12 @@ a reprint of this one part.
 4. Lay the window pane in its recess in the lid and put the faceplate over it.
    No glue: the faceplate holds the pane by its edges. If it rattles, put a
    sliver of clear tape under one edge. Push a light rod through each of the two
-   small holes beside FAN and AIR, level with the faceplate, with a drop of clear epoxy where
-   it enters the back of the lid. Superglue can fog it. If a hole printed tight,
-   run a 3.2 mm or 1/8 inch drill through it by hand.
+   small holes beside FAN and AIR, from the front, and dab clear epoxy on the
+   side of its last 3 mm before pushing it level with the faceplate. Keep both ends
+   of the rod clean; superglue can fog them. If a hole printed tight, run a 3.2 mm
+   or 1/8 inch drill through it by hand. Under the lid each rod runs in a dark
+   sleeve, so that neither light shows in the other: print the lid in black or
+   another dark colour.
 5. Hold the faceplate on with a little tape and lay the lid face-down across two books or a folded cloth, so the button
    caps can hang through the front. On a bare table they get pushed up and
    press the switches. Drop the caps in, wide end up: the two short ones go in
@@ -352,7 +355,7 @@ a reprint of this one part.
    Snug, not tight: the front four clamp the display's circuit board.
 7. Try every button, the display and the lights.
 8. With the cables plugged in, put a cable tie round the fan's plug and the tongue
-   under it, in the notches, and another round the sensor wires and theirs. Snug
+   under it, behind its wider end, and another round the sensor wires and theirs. Snug
    only: do not bend the plug down or crush the wires.
 
 The memory card goes in last, through the slot in the left wall, and comes
@@ -399,7 +402,8 @@ edge.
 
 **What was and was not checked.** `./case.sh` intersects every case part
 with the 3D model of the assembled board and reports no overlap; the tightest
-gaps are 0.9 mm over the display glass, 0.5 mm around the board edge and
+gaps are 0.9 mm over the display glass, 0.5 mm around the board edge, 0.4 mm between
+a light's sleeve and the USB-C socket, and
 0.5 mm between a magnet pocket's rim and a header pin's tail. The battery
 version is checked the same way with the largest pack of each shape: 0.6 mm from
 the pack to the shield, 2.2 mm from the shield to the nearest solder pin, and

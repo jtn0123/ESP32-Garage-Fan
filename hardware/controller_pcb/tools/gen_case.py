@@ -123,10 +123,14 @@ PORTS = (
     (51.4, 64.2, -1.9, 5.1, 2.5),  # J2 USB-C
 )
 FLARE = 0.6  # every opening widens by this much at the surface, to lead a plug in
-# Two tongues below the fan and sensor openings. A cable tie round the plug and the
-# tongue, held by the notches, takes a tug on the cable: (x0, x1, length, notch depth).
+# Two tongues below the fan and sensor openings: a neck with a wider head. A cable tie
+# round the plug and the neck, held by the head, takes a tug on the cable: (x0, x1 of
+# the head, length, how much narrower the neck is on each side).
 TONGUES = ((0.8, 16.8, 11.0, 1.6), (41.5, 48.0, 10.0, 1.2))
-TONGUE_Z, TONGUE_NOTCH = (-5.0, -1.0), 4.5  # clear of the steel, so a tie fits behind
+TONGUE_Z, TONGUE_HEAD = (-5.0, -1.0), 2.8  # clear of the steel, so a tie fits behind
+# Each tongue curves into the wall at its sides and underneath, so that a tug on
+# the cable does not find a sharp corner to start a crack; its head is rounded.
+TONGUE_FLARE, TONGUE_ROOT, TONGUE_CORNER, TONGUE_SOFT = 2.5, 1.8, 1.0, 0.5
 # The display's memory card ends 1 mm inside the left wall. It goes in and out
 # through a slot the width of its socket, (y0, y1, z0, z1, corner radius), set in a
 # recess that thins the wall to 1.0 so the card's end is level with it for a
@@ -152,16 +156,16 @@ PANE_BED, PANE_LEDGE = 0.6, 1.3  # depth; how far the bed reaches beyond the win
 PANE_T, PANE_SLACK = 0.5, 0.2
 # The faceplate is a little smaller than the lid all round, so that a print slightly
 # out of size still looks intended. Its holes are wider than the lid's for the same
-# reason. The words sit above their buttons, AUTO and OFF moved outward to clear the
-# minus and plus. FAN and AIR start in line, each beside its light. RST and BOOT have
-# no room for a letter this size.
+# reason. The words sit centred above their buttons, but for AUTO: it moves out by
+# AUTO_SHIFT to keep clear of the minus. FAN and AIR start in line, each beside its
+# light. RST and BOOT have no room for a letter this size.
 EDGE, PLATE_CHAMFER, LOOSE = 0.4, 0.5, 0.2
-WORD_Y = BUTTONS[0][1] - 6.9
+WORD_Y, AUTO_SHIFT = BUTTONS[0][1] - 6.9, 1.2
 WORDS = [  # text, centre x, centre y
-    ("AUTO", BUTTONS[0][0] - 2.6, WORD_Y),
+    ("AUTO", BUTTONS[0][0] - AUTO_SHIFT, WORD_Y),
     ("-", BUTTONS[1][0], WORD_Y),
     ("+", BUTTONS[2][0], WORD_Y),
-    ("OFF", BUTTONS[3][0] + 2.6, WORD_Y),
+    ("OFF", BUTTONS[3][0], WORD_Y),
 ]
 WORDS += [
     (text, x + 2.9 + lettering.width(text) / 2, y) for text, (x, y) in zip(("FAN", "AIR"), LIGHTS)
@@ -173,6 +177,9 @@ GUIDE_PAD = BORE / 2 + 1.2  # block edge, from the centre of an end button
 # with the faceplate and ending just above its LED (whose top is at 0.6).
 PIPE_D, PIPE_HOLE, PIPE_END = 3.0, 3.2, 1.5
 LED_TUNNEL = PIPE_HOLE / 2 + 1.2  # the guide blocks enclose the rods' holes
+# Below the guide blocks a dark sleeve goes on round each rod, down to just above
+# the small parts beside the LED, so that neither light shows in the other's rod.
+SLEEVE_D, SLEEVE_END = PIPE_HOLE + 2.0, 1.2
 FLANGE_Z = (6.6, 7.6)  # 0.6 below the guide: slack so the lid never presses a switch
 PROUD, SUNK = 1.0, -1.0  # cap tops above the front: everyday buttons, RST and BOOT
 
@@ -223,20 +230,30 @@ def ports():
     return out
 
 
+def tongue(x0, x1, length, notch):
+    wall = H + GAP + WALL  # the case's outside face
+    inner = wall - 2.2  # deep enough to meet the case where its corner curves away
+    end, r = wall + length, TONGUE_FLARE
+    z0, z1 = TONGUE_Z
+    head = at(x0, end - TONGUE_HEAD, z0, x1, end, z1).edges("|Z").fillet(TONGUE_CORNER)
+    head = head.faces("<Z or >Z").edges().chamfer(TONGUE_SOFT)
+    x0, x1 = x0 + notch, x1 - notch
+    neck = at(x0, inner, z0, x1, end - TONGUE_HEAD / 2, z1).edges("|Y").chamfer(TONGUE_SOFT)
+    one = head.union(neck)
+    for x, side in ((x0, -1), (x1, 1)):
+        a, b = sorted((x - side, x + side * r))
+        flare = at(a, inner, z0, b, wall + r, z1)
+        one = one.union(flare.cut(cyl(x + side * r, wall + r, 2 * r, z0 - 1, z1 + 1)))
+    r = TONGUE_ROOT
+    under = at(x0, inner, z0 - r, x1, wall + r, z0 + TONGUE_SOFT)
+    rod = cq.Workplane("YZ", origin=(x0 - 1, 0, 0)).center(-(wall + r), z0 - r).circle(r)
+    return one.union(under.cut(rod.extrude(x1 - x0 + 2)))
+
+
 def tongues():
     out = None
-    end = H + GAP + WALL
-    for x0, x1, length, notch in TONGUES:
-        one = at(x0, end - 1.0, TONGUE_Z[0], x1, end + length, TONGUE_Z[1])
-        one = one.edges("|Z and <Y").fillet(1.2)
-        y = end + length / 2 + 0.5
-        for a, b in ((x0 - 1, x0 + notch), (x1 - notch, x1 + 1)):
-            one = one.cut(
-                at(a, y - TONGUE_NOTCH / 2, BACK, b, y + TONGUE_NOTCH / 2, 0)
-                .edges("|Z")
-                .fillet(0.8)
-            )
-        out = one if out is None else out.union(one)
+    for one in TONGUES:
+        out = tongue(*one) if out is None else out.union(tongue(*one))
     return out
 
 
@@ -293,6 +310,8 @@ def guides():
     top = LID_TOP - PLATE + 0.1
     out = at(x0 - p, y0 - p, GUIDE_Z, fan[0], y0 + p, top)
     out = out.union(at(fan[0] - t, y0 - p, GUIDE_Z, fan[0] + t, air[1] + t, top))
+    for x, y in LIGHTS:
+        out = out.union(cyl(x, y, SLEEVE_D, SLEEVE_END, GUIDE_Z + 0.1))
     x0, y0 = SERVICE[0]
     out = out.union(at(x0 - p, y0 - p, GUIDE_Z, SERVICE[1][0] + p, y0 + p, top))
     # joined to the screw post beside it, above that post's standoff
@@ -365,7 +384,7 @@ def lid():
         body = body.cut(cyl(x, y, SCREW, STANDOFF - 0.1, FRONT + 0.1))
         body = body.cut(cone(x, y, SINK[0], SCREW, FRONT - SINK[1]))  # the cone's tip
     for x, y in LIGHTS:
-        body = body.cut(cyl(x, y, PIPE_HOLE, GUIDE_Z - 0.1, FRONT + 0.1))
+        body = body.cut(cyl(x, y, PIPE_HOLE, SLEEVE_END - 0.1, FRONT + 0.1))
 
     body = body.cut(opening("left", *CARD_SLOT, flare=0))
     body = body.cut(opening("left", *CARD_RECESS, depth=WALL - 1.0))
@@ -493,7 +512,7 @@ def write():
     assy.add(posts, name="standoffs", color=NYLON)
     for i, rod in enumerate(light_rods()):
         assy.add(rod, name=f"light_rod_{i}", color=cq.Color(0.55, 0.95, 0.60))
-    assy.add(front_heads().union(back_heads()), name="screws", color=cq.Color(0.75, 0.75, 0.78))
+    assy.add(front_heads().union(back_heads()), name="screws", color=cq.Color(0.10, 0.10, 0.11))
     assy.export(os.path.join(OUT, "case_extras_fitted.step"))
 
 

@@ -9,10 +9,11 @@ import math
 
 import cadquery as cq
 
-HIGH, WIDE, STROKE, SPACE = 4.0, 2.8, 0.9, 0.8  # one letter, and the gap to the next
+HIGH, WIDE, STROKE, SPACE = 4.0, 2.6, 0.9, 0.8  # one letter, and the gap to the next
 _X, _Y = WIDE - STROKE, HIGH - STROKE  # the box the strokes' centre lines fill
 _R = _X / 2
 _ARCH = _Y - _R  # where the round top of A and O begins
+_SIGN = 0.7  # half a bar of + and -, which leaves AUTO room above its button
 
 # Each letter: straight strokes (x0, y0, x1, y1), then half rings (y of the centre,
 # +1 for the top half or -1 for the bottom). Origin: bottom left of the centre lines.
@@ -25,11 +26,17 @@ LETTERS = {
     "F": ([(0, 0, 0, _Y), (0, _Y, _X, _Y), (0, 1.45, _X - 0.3, 1.45)], []),
     "N": ([(0, 0, 0, _Y), (0, _Y, _R, _Y), (_X, 0, _X, _ARCH)], [(_ARCH, 1)]),
     "I": ([(0, 0, 0, _Y)], []),
-    "R": ([(0, 0, 0, _Y), (0, _Y, 1.05, _Y), (0, 1.4, 1.05, 1.4), (1.05, 1.4, _X, 0)], []),
-    "-": ([(-0.2, _Y / 2, _X + 0.2, _Y / 2)], []),
-    "+": ([(-0.2, _Y / 2, _X + 0.2, _Y / 2), (_R, _Y / 2 - _R - 0.2, _R, _Y / 2 + _R + 0.2)], []),
+    "R": ([(0, 0, 0, _Y), (0, _Y, _R, _Y), (0, 1.4, _R, 1.4), (_R, 1.4, _X, 0)], []),
+    "-": ([(_R - _SIGN, _Y / 2, _R + _SIGN, _Y / 2)], []),
+    "+": (
+        [
+            (_R - _SIGN, _Y / 2, _R + _SIGN, _Y / 2),
+            (_R, _Y / 2 - _SIGN, _R, _Y / 2 + _SIGN),
+        ],
+        [],
+    ),
 }
-BOWLS = {"R": (1.05, (1.4 + _Y) / 2, (_Y - 1.4) / 2)}
+BOWLS = {"R": (_R, (1.4 + _Y) / 2, (_Y - 1.4) / 2)}
 WIDTHS = {"I": STROKE}
 
 
