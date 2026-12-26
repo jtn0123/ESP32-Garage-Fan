@@ -103,8 +103,13 @@ DEEP_BACK = -18.2
 SHIELD = (-6.4, -5.2)  # bottom and top of the shield
 SHOULDER = 10.0  # post diameter below the shield
 SCREW_SEAT = -6.8  # under the screw heads: 12 mm screws here, not 10
-BATTERY = (10.0, 1.0, 45.0, 38.0, 6.5)  # x, y, and the largest pack that fits
-BED = (8.0, -GAP - 0.1, 57.0, 42.0)  # flat, level with the magnets
+# The largest packs that fit, (x, y, width, height, thickness): one lying across the
+# case, and a longer, narrower one standing in it, its far end under the socket J6.
+BATTERIES = {
+    "wide battery": (10.0, 1.0, 45.0, 38.0, 6.5),
+    "long battery": (19.8, -0.2, 35.4, 52.0, 6.5),
+}
+BED = (8.0, -GAP - 0.1, 57.0, 52.0)  # flat, level with the magnets
 SHIELD_EDGE = (WING_HOLES[0][0], 0.5, WING_HOLES[1][0], 44.2)
 SHIELD_NOTCH = (26.0, 36.0, 40.0)  # x0, y0, x1: the plug, and its wires going down
 PEGS = [(30.0, 5.0), (53.0, 5.0), (14.0, 26.0), (30.0, 21.3), (54.0, 21.3), (14.0, 38.0)]
@@ -269,9 +274,9 @@ def shield():
     return plate.cut(at(x0, y0, SHIELD[0] - 0.1, x1, y1 + 0.1, SHIELD[1] + 0.1))
 
 
-def pack():
-    """The largest battery that fits, lying on 0.5 mm of tape."""
-    x, y, w, h, t = BATTERY
+def pack(which):
+    """One of the largest batteries that fit, lying on 0.5 mm of tape."""
+    x, y, w, h, t = BATTERIES[which]
     z = DEEP_BACK + SKIN + MAGNET_T + 0.5
     return at(x, y, z, x + w, y + h, z + t).edges("|Z").fillet(2.0)
 
@@ -518,7 +523,7 @@ def battery_view(path):
     for x, y in MAGNETS:
         one = cyl(x, y, MAGNET_D, DEEP_BACK + SKIN, DEEP_BACK + SKIN + MAGNET_T)
         assy.add(one, color=cq.Color(0.82, 0.82, 0.84))
-    assy.add(pack().translate((0, 0, 24)), color=cq.Color(0.80, 0.66, 0.30))
+    assy.add(pack("long battery").translate((0, 0, 24)), color=cq.Color(0.80, 0.66, 0.30))
     assy.add(shield().translate((0, 0, 42)), color=cq.Color(0.45, 0.47, 0.50))
     vis.show(
         assy,
@@ -606,7 +611,7 @@ def overlaps(name, shape, others):
 def check(step, battery=False):
     """List every overlap between the case and the assembled board.
 
-    With `battery`, the deep base, the shield, the largest pack and the plug
+    With `battery`, the deep base, the shield, the largest packs and the plug
     are checked against the board and against each other.
     """
     # KiCad's export puts the parts' seating plane 1.6 above its z = 0
@@ -617,7 +622,7 @@ def check(step, battery=False):
         shapes = {
             "deep base": base(battery=True),
             "shield": shield(),
-            "battery": pack(),
+            **{which: pack(which) for which in BATTERIES},
             "plug": at(x0, y0, -6.5, x1, y1 - 0.6, -BOARD_T - 0.1),
         }
     else:
@@ -631,14 +636,19 @@ def check(step, battery=False):
     bad = 0
     for i, (name, shape) in enumerate(shapes.items()):
         rest = [(n, s.val()) for n, s in list(shapes.items())[i + 1 :]]
+        if name in BATTERIES:  # one or the other is fitted, never both
+            rest = [(n, s) for n, s in rest if n not in BATTERIES]
         bad += overlaps(name, shape, solids + rest)
     if battery:
         below = [s for _n, s in solids if s.BoundingBox().zmin < -BOARD_T - 0.5]
         gap = min(shapes["shield"].val().distance(s) for s in below)
-        room = SHIELD[0] - shapes["battery"].val().BoundingBox().zmax
+        packs = [shapes[which].val() for which in BATTERIES]
+        room = SHIELD[0] - packs[0].BoundingBox().zmax
+        under = min(p.distance(s) for p in packs for s in below)
         print(
             f"shield to the nearest solder tail or socket {gap:.1f} mm,"
-            f" to the battery {room:.1f} mm"
+            f" to the battery {room:.1f} mm; battery to the nearest solder tail"
+            f" or socket {under:.1f} mm"
         )
     print("no overlaps" if not bad else f"{bad} overlap(s)")
     return bad

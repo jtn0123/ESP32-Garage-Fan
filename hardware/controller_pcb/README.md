@@ -158,7 +158,8 @@ that it switches off when the fan's plug does.
 **What it adds.** The controller, its web console and its logging stay up while
 the fan has no power. The Feather's battery history suggests about 110 mA
 average draw on the old hardware, and I expect a little less here. That makes a
-700 mAh pack last roughly 5 to 6 hours and a 3000 mAh pack about a day. Those
+700 mAh pack last roughly 5 to 6 hours, a 1000 mAh pack 7 to 9, and a 3000 mAh
+pack about a day. Those
 are estimates from another board, not measurements of this one.
 
 **Charging is under firmware control.** U9 is a BQ25186 charger on the I2C bus.
@@ -190,9 +191,16 @@ Three things do not depend on the firmware:
 runs the board but never charges.
 
 **Which pack.** One cell, 3.7 V nominal, 4.2 V full, with a built-in protection
-board and a 2-pin JST-PH plug (2.0 mm). At most 45 × 38 × 6.5 mm to fit the
-deep base; 6 mm or thinner leaves about 1 mm for swelling. The common 603040
-size (40 × 30 × 6 mm, about 700 mAh) fits with room. A 3000 mAh pack works
+board and a 2-pin JST-PH plug (2.0 mm). Measure yours, the folded end with its
+little circuit board included. Either of these fits the deep base:
+
+| Way round | At most | For example |
+| --- | --- | --- |
+| Across the case | 45 × 38 × 6.5 mm | Most 700 mAh packs: 603040 (about 40 × 30 × 6 mm) |
+| Standing, wires toward the cable end | 52 × 35.4 × 6.5 mm | Most 1000 to 1200 mAh packs: 603450 (50 to 52 × 34 × 6 mm), and 503048 |
+
+6 mm or thinner leaves about 1 mm for swelling. Packs of the same capacity come
+in other shapes: 7.4 and 8 mm thick ones do not fit. A 3000 mAh pack works
 electrically but does not fit this case.
 
 **Check the polarity of every new pack with a meter.** Sellers wire these plugs
@@ -345,7 +353,8 @@ plus `case_battery_shield.stl`. The lid and buttons are the same.
 
 1. Glue the magnets in as above. They end level with the flat bed.
 2. Stick the pack to the bed with thin foam tape (0.5 mm), wires toward the
-   cable end, and tuck the spare wire into the space beside it.
+   cable end, and tuck the spare wire into the space beyond the bed. A long pack
+   stands 20 mm from the left wall, its wired end under the socket.
 3. Lay the shield on the shoulders of the four corner posts, pegs up, with its
    notch toward the cable end. It keeps the solder points under the board off
    the pack. Do not leave it out.
@@ -378,10 +387,9 @@ edge.
 with the 3D model of the assembled board and reports no overlap; the tightest
 gaps are 0.9 mm over the display glass, 0.5 mm around the board edge and
 0.5 mm between a magnet pocket's rim and a header pin's tail. The battery
-version is checked the same way with the largest pack that fits: 0.6 mm from
-the pack to the shield and 2.2 mm from the shield to the nearest solder pin.
-That proves the
-drawing agrees with itself, not that a print fits: the wing's shape is from
+version is checked the same way with the largest pack of each shape: 0.6 mm from
+the pack to the shield, 2.2 mm from the shield to the nearest solder pin, and
+0.5 mm from the long pack to the socket above its end. That proves the drawing agrees with itself, not that a print fits: the wing's shape is from
 Adafruit's file, the connectors are drawn from their footprints, the cable
 openings are sized for ordinary moulded plugs (16.5 × 9.5 mm for the fan
 plug, 12.8 × 7 mm for USB-C, both with rounded corners), and printed parts come out up to 0.3 mm off.
