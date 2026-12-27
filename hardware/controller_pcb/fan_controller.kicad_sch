@@ -10752,7 +10752,7 @@
 				)
 			)
 		)
-		(property "Value" "1k"
+		(property "Value" "390"
 			(at 121.92 160.02 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10795,7 +10795,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C21190"
+		(property "LCSC" "C23151"
 			(at 121.92 160.02 0)
 			(hide yes)
 			(effects
@@ -12632,7 +12632,7 @@
 				)
 			)
 		)
-		(property "Value" "1M"
+		(property "Value" "100k"
 			(at 337.82 76.2 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12675,7 +12675,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C22935"
+		(property "LCSC" "C25803"
 			(at 337.82 76.2 0)
 			(hide yes)
 			(effects

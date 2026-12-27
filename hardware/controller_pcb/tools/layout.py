@@ -13,6 +13,9 @@ Rotation is KiCad's: degrees counter-clockwise seen from the top.
 LEFT, TOP, RIGHT, BOTTOM = -2.0, -1.5, 67.0, 60.0
 CORNER = 2.0
 EDGE_MARGIN = 0.6  # no tracks or vias this close to the board edge
+POUR_MARGIN = 0.45  # and no pours: JLCPCB wants 0.4 mm of bare board beside a scored edge
+# J2's metal shell lies flat on the board here, with only solder mask between: ground pour only.
+USBC_SHELL = (51.98, 55.0, 59.62, BOTTOM)
 # No tracks or vias under a standoff or screw head: an eight-sided fence this
 # far out from each hole centre (a 5 mm hex standoff reaches 2.9 mm).
 HOLE_MARGIN = 2.9

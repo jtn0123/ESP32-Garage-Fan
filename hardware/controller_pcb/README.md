@@ -147,13 +147,16 @@ Things only you can check, most important first.
   (U6) as "Standard Only".
 - Standard needs edge rails and a board of at least 70 × 70 mm, and this one is
   69 × 61.5. Let JLCPCB add the rails and put this in the order remark: **"Rails on the
-  left, right and top edges only, the top one at least 9 mm wide. No rail on the bottom
-  edge: J1 overhangs it."** The rails arrive attached and snap off. If they insist on a
+  left, right and top edges only, the top one at least 9 mm wide, joined by mouse bites
+  (stamp holes), not V-cut. No mouse bites along U1's edge. No rail on the bottom
+  edge: J1 overhangs it."** A scored line would run along the processor module's edge. The
+  rails arrive attached and snap off. File the stubs flush: the case leaves 0.5 mm round
+  the board. If they insist on a
   bottom rail, untick J1 and solder it yourself (LCSC C46407).
 - Things they may query, all intended: C20, C21, J4, J5 and J6 are left empty; J1
   overhangs the edge; there are small open holes in the pads under U2, U3 and U9.
 - JLCPCB makes 5 bare boards minimum and will assemble 2 of them.
-- Parts cost about $25 per board. 16 of the 36 part types are outside
+- Parts cost about $25 per board. 16 of the 37 part types are outside
   JLCPCB's stocked "basic" set and carry a loading fee each. That fee is the
   largest part of the bill, so expect roughly $120–150 for two assembled
   boards before shipping and duty. That figure is my estimate, and their quote
@@ -189,18 +192,34 @@ with 3.3 F.
 
 Do this on USB-C first, not on the fan, and with no battery connected.
 
-1. Fit the supercapacitors and headers. Leave the wing off.
-2. Plug a USB-C charger into the service port. Nothing happens for about
+1. Fit the supercapacitors and headers. Leave the wing and the sensor cable off, so that
+   a wrong 3.3 V could not reach them. With nothing plugged in, measure from each end
+   of D2 to GND. The striped end must not stay under about 10 Ω. The other end reads about
+   390 Ω, also while you press on the USB-C socket. A reading near 0 is a short: do not
+   power it.
+2. Plug the service port into a computer, or a small charger marked 1 A or less. A bigger
+   one can overheat D2 if something is shorted. Nothing happens for about
    13 seconds while the reservoir fills. That is the design.
 3. With a multimeter, black lead on test pad **GND**: pad **VRES** climbs to about
    4.5 to 4.9 V, pad **EN** goes high as VRES passes 3.8 to 4.1 V, and pad **3V3** then
-   reads 3.3 V.
+   reads 3.2 to 3.4 V. Outside that, unplug. Three more readings, each for a
+   fault that would otherwise stay hidden:
+   - From empty, VRES must take **at least 7 seconds** to pass 3.8 V (25 seconds with 3.3 F
+     parts). Faster means the current limit
+     is not working (R2 or U2): do not connect the fan.
+   - Pad **FAN 5V** must read under 0.5 V. More means that D1 is letting USB power through to the
+     fan's socket.
+   - Leave it powered for a day (three with 3.3 F parts), then measure the joint between
+     the two supercapacitors (C20's round pad): half of VRES, within 0.3 V. If not, one of
+     them is bad or backwards. Sooner than that, a good pair can still be uneven.
 4. **Stop here until the firmware has been moved to this board** (see the brief). A blank
    board holds the fan off. Today's firmware with only its pin numbers changed is not
    enough. When it is ready: plug the board into a computer, wait until 3V3 reads
    3.3 V, hold BOOT, tap RESET and flash, then tap RESET again.
-5. Only then connect the fan. **The fan's cable goes in the socket marked FAN
-   ONLY and never into a computer.**
+5. Only then **unplug USB-C** and connect the fan. **The fan's cable goes in the socket marked
+   FAN ONLY and never into a computer.** On the fan alone, the unstriped end of D2 must read
+   under 0.8 V (about 0.4 V is normal). More means that the fan's 5 V reaches the USB-C socket.
+6. Pull the plug before fitting the wing or the sensor cable.
 
 If 3V3 stays at 0, find where it stops:
 
@@ -214,9 +233,18 @@ If 3V3 stays at 0, find where it stops:
 VBAT may read anything from 0 to 4.2 V with no battery fitted. That is not a fault.
 
 **Before soldering on a board that has been powered**, unplug the fan, USB-C and any
-battery, and hold a 100 Ω resistor across VRES and GND until VRES reads below 0.5 V:
-about two minutes with 1 F parts, six or more with 3.3 F. Left alone, the supercapacitors
-take well over 8 hours to run down. Do not short them with a screwdriver.
+battery, and hold a 100 Ω resistor between C20's **+** lead and C21's **−** lead until VRES reads
+below 0.5 V: about two minutes with 1 F parts, six or more with 3.3 F. Do not use the test
+pads for this: 3V3 lies between VRES and GND, and a slip would put 4.6 V on it. Left alone,
+the supercapacitors take well over 8 hours to run down. Do not short them with a screwdriver.
+
+**After soldering, do not wash or wipe the board with alcohol.** A wipe spreads flux in a thin
+film that conducts a little when damp, and the barometer (U6) must not get wet. Flux left
+where it is does no harm. Use solder with its own no-clean flux, and no extra.
+
+**To restart the board completely**, without a battery, unplug it until pad 3V3 reads 0: about 30
+seconds, a minute if the processor hangs, three or more with 3.3 F parts. A shorter unplug
+does nothing, because the reservoir carries it. With a battery, use RESET.
 
 If the board starts, runs a few seconds and restarts in a loop while on the
 fan, the board is drawing more than the limiter passes. A battery carries it
@@ -265,6 +293,14 @@ Three things do not depend on the firmware:
 **The firmware for this is not written, so do not fit a battery yet.** It would run
 the board but never charge.
 
+**Test the charger before the first battery.** With no battery, on USB-C and with 3V3 up, hold
+RESET down, hold a 10 kΩ resistor between pads VBAT and GND and measure across it. It must
+read under 0.2 V. More means a bad solder joint at U9, and that board could overcharge a
+battery with nothing but the pack's own protection to stop it: never fit one to it. This
+does not find every bad joint. If U9's input pin is open the reading is good all the same,
+and only the firmware can tell, by asking the charger whether it sees its input. That check has to
+exist before a battery goes in.
+
 **Pack age.** Write the date on the pack. Look at it once a year and replace it after
 about three: a pouch cell kept nearly full in a warm garage swells in the end. The board
 has no fuse of its own, so the pack's built-in protection is the only thing that
@@ -294,10 +330,17 @@ running, so:
 2. Measure the pack's plug, then plug it in.
 3. Measure pad **VBAT** against **GND**. It should read the pack's voltage. If it
    reads about 0, unplug the pack: it is backwards or flat.
+4. Unplug the pack again. From now on **connect the fan first, wait 15 seconds, then plug in
+   the pack**. Plugged into a dead board, the contacts can bounce and leave the processor
+   stuck; RESET clears that.
+
+**Taking the fan out of use for a month or more? Unplug the pack.** Even when switched off, the
+board draws about 0.02 mA. That runs a flat pack down past the point where it can be used again.
 
 **Fitting it.** Solder the socket on the underside, with its mouth facing the
 middle of the board. Its joints on the top side are 1.2 mm from the pads of RST and BOOT:
-use a fine tip, and look for solder bridges before powering up. Case steps are in "With a battery" below.
+use a fine tip, and look for solder bridges before powering up. With a meter, neither
+button's pads may read near 0 Ω to GND unless you press it. Case steps are in "With a battery" below.
 
 **Good to know.**
 
@@ -647,5 +690,8 @@ K=/opt/homebrew/Caskroom/kicad/10.0.7/KiCad/KiCad.app/Contents
 - One track (the module's EN, the RESET net, beside J6) was moved about 1 mm by hand after routing, to
   leave the battery socket's ground pin its full copper. If a reroute reports
   "starved thermal" at J6, do the same.
+- The two sensor wires (SDA, SCL) were moved to the bottom layer where they pass J2, by hand
+  after routing. The socket's metal shell lies flat on the board there. A keep-out in
+  `gen_pcb.py` now stops the router from using that spot.
 - The connections laid by hand (the converter's power loop, its ground and its
   voltage-sensing pair, the charger's power pins, the USB-C data links) are in `preroute()` in `tools/gen_pcb.py`.

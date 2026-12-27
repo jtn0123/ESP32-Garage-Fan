@@ -23,6 +23,7 @@ HOLE = "MountingHole:MountingHole_2.7mm_M2.5"
 # LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17
 # (the battery parts and the lights 2026-12-25; the whole list again 2026-12-26).
 R_LCSC = {
+    "390": "C23151",
     "470": "C23179",
     "1k": "C21190",
     "4.7k": "C23162",
@@ -155,9 +156,11 @@ part(
 )
 R("R14", "5.1k", "CC1", "GND", "usbc")
 R("R15", "5.1k", "CC2", "GND", "usbc")
-# Bleed, as R1 does for the fan's 5 V. Without it D2's leakage leaves a voltage on the empty
-# socket while the fan powers the board, and a USB-C port waits for 0 V before it switches on.
-R("R35", "1k", "USBC_VBUS", "GND", "usbc")
+# Bleed. While the fan powers the board, two currents reach the empty socket's power pin: D2's
+# leakage, and about 1 mA from the module's own 2.2 k pull-up on D+, through U7. A USB-C port
+# waits for less than 0.8 V there before it switches on. 390 R holds it near 0.4 V; the 1 k
+# first drawn left 0.8 V or more. It takes 13 mA and 64 mW from USB-C while that is plugged in.
+R("R35", "390", "USBC_VBUS", "GND", "usbc")
 part(
     "D2",
     "Device:D_Schottky",
@@ -247,7 +250,8 @@ part(
     "power",
     at=(20.32, 38.1),
 )
-R("R25", "1M", "V_SYS", "EN_N", "power")
+# 100 k, not more: a damp flux film across U4's pins must not be able to pull EN_N low.
+R("R25", "100k", "V_SYS", "EN_N", "power")
 C("C7", "100n", "V_SYS", "GND", "power")
 R("R5", "1M", "V_SYS", "EN_SENSE", "power")
 R("R6", "620k", "EN_SENSE", "GND", "power")
@@ -379,7 +383,8 @@ part(
 C("C22", "4.7u", "V_RES", "GND", "battery")
 C("C23", "10u", "V_SYS", "GND", "battery")
 C("C24", "4.7u", "VBAT", "GND", "battery")
-R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # charger off until the firmware pulls it low
+# Charger off until the firmware pulls this low. It holds only while the 3.3 V is up.
+R("R26", "100k", "+3V3", "CHG_OFF", "battery")
 R("R27", "1M", "VBAT", "SENSE_BAT", "battery")
 R("R28", "1M", "SENSE_BAT", "GND", "battery")
 C("C25", "100n", "SENSE_BAT", "GND", "battery")
