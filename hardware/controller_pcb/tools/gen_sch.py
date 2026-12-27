@@ -88,10 +88,88 @@ def box_symbol(name, left, right, desc, datasheet):
     ]
 
 
+def matched_symbol(lib, original, name, footprint):
+    """Retain the KiCad library symbol with the project's exact footprint filter."""
+    sym = libsym.load(lib, original)
+    sym[1] = Str(name)
+    for unit in find(sym, "symbol"):
+        unit[1] = Str(unit[1].replace(original + "_", name + "_", 1))
+    for prop in find(sym, "property"):
+        if prop[1] == "ki_fp_filters":
+            prop[2] = Str(footprint)
+    return sym
+
+
 CUSTOM = {
+    "EDLC": matched_symbol("Device", "C_Polarized", "EDLC", design.SUPERCAP),
+    "Battery": matched_symbol(
+        "Connector_Generic",
+        "Conn_01x02",
+        "Battery",
+        "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal",
+    ),
+    "Thermistors": matched_symbol(
+        "Connector_Generic", "Conn_01x03", "Thermistors", "fanctl:Pack_NTC_P2.0"
+    ),
+    "SN74LV1T08": box_symbol(
+        "SN74LV1T08",
+        [("1", "A"), ("2", "B"), ("3", "GND")],
+        [("5", "VCC"), ("4", "Y")],
+        "Single-supply level translating AND, SOT-23-5",
+        "https://www.ti.com/lit/ds/symlink/sn74lv1t08.pdf",
+    ),
+    "74LVC1G74": box_symbol(
+        "74LVC1G74",
+        [("1", "CP"), ("2", "D"), ("6", "/RD"), ("7", "/SD")],
+        [("8", "VCC"), ("5", "Q"), ("3", "/Q"), ("4", "GND")],
+        "Positive-edge D flip-flop with asynchronous reset, VSSOP-8",
+        "https://assets.nexperia.com/documents/data-sheet/74LVC1G74.pdf",
+    ),
+    "TPD2EUSB30": box_symbol(
+        "TPD2EUSB30",
+        [("1", "D+"), ("2", "D-")],
+        [("3", "GND")],
+        "Dual ground-referenced ESD protection",
+        "https://www.ti.com/lit/ds/symlink/tpd2eusb30.pdf",
+    ),
+    "FUSB303B": box_symbol(
+        "FUSB303B",
+        [
+            ("12", "VDD"),
+            ("1", "CC1"),
+            ("2", "CC2"),
+            ("3", "PORT"),
+            ("4", "VBUS_DET"),
+            ("5", "ADDR"),
+        ],
+        [
+            ("7", "OUT1"),
+            ("8", "OUT2"),
+            ("6", "OUT3"),
+            ("9", "ID"),
+            ("11", "EN_N"),
+            ("10", "GND"),
+        ],
+        "Autonomous Type-C port controller, GPIO sink",
+        "https://www.onsemi.com/pdf/datasheet/fusb303b-d.pdf",
+    ),
+    "TPS22917L": box_symbol(
+        "TPS22917L",
+        [("1", "VIN"), ("3", "/ON"), ("2", "GND")],
+        [("6", "VOUT"), ("4", "CT"), ("5", "QOD")],
+        "Active-low load switch, controlled rise",
+        "https://www.ti.com/lit/ds/symlink/tps22917.pdf",
+    ),
     "BQ25186DLH": box_symbol(
         "BQ25186DLH",
-        [("10", "IN"), ("4", "/CE"), ("8", "SCL"), ("7", "SDA"), ("9", "/INT"), ("3", "/PG")],
+        [
+            ("10", "IN"),
+            ("4", "/CE"),
+            ("8", "SCL"),
+            ("7", "SDA"),
+            ("9", "/INT"),
+            ("3", "/PG"),
+        ],
         [("1", "SYS"), ("2", "BAT"), ("6", "TS/MR"), ("5", "GND"), ("11", "EP")],
         "I2C 1 A linear Li-ion charger with power path, WSON-10",
         "https://www.ti.com/lit/ds/symlink/bq25186.pdf",
@@ -171,7 +249,11 @@ class Sheet:
                 "label",
                 Str(net),
                 ["at", num(x), num(y), str(rot)],
-                ["effects", ["font", ["size", "1.27", "1.27"]], ["justify", just, "bottom"]],
+                [
+                    "effects",
+                    ["font", ["size", "1.27", "1.27"]],
+                    ["justify", just, "bottom"],
+                ],
                 ["uuid", uid("l", self.key())],
             ]
         )
@@ -222,6 +304,11 @@ class Sheet:
                 q[2] = Str(values.pop(q[1]))
             at = first(q, "at")
             at[1], at[2] = num(x + float(at[1])), num(y - float(at[2]))
+            # The library places values vertically on the resistor itself.
+            # Include the full tolerance without obscuring the next net label.
+            if lib_id == "Device:R" and q[1] in ("Reference", "Value"):
+                at[1:] = [num(x + 2.54), num(y + (-1.27 if q[1] == "Reference" else 1.27)), "0"]
+                q[q.index(first(q, "effects"))] = copy.deepcopy(FONT) + [["justify", "left"]]
             inst.append(q)
         for k, v in values.items():
             inst.append(
@@ -295,7 +382,8 @@ def build():
                 col = 0
             row = cursor[p["group"]] // per_row
             x = gx + fx + col * pitch + (pitch / 2 if sideways else 0)
-            y = gy + fy + row * 17.78
+            # Long vertical net labels under the test pads need extra height.
+            y = gy + fy + row * (25.4 if p["group"] == "test" else 17.78)
             cursor[p["group"]] += slots
         x, y = round(x / 1.27) * 1.27, round(y / 1.27) * 1.27
         fields = {"Footprint": p["fp"]}
@@ -328,6 +416,33 @@ def build():
             horizontal_labels=False,
         )
 
+    sh.text(f"REV {design.REV}  /  BENCH PROTOTYPE", 447, 20)
+    for i, line in enumerate(
+        (
+            "Fan feeds 5 V into J1. Never connect to a computer.",
+            "J2 cold start needs 5 V USB-C advertising 1.5 A or 3 A.",
+            "Keep J6 and J7 empty for the first build.",
+            "Keep IO6, IO7, IO16 and IO17 low throughout bring-up.",
+            "Confirm TP9 high and TP5 low before connecting the fan.",
+            "Use only the S3 pin map. The Feather build is incompatible.",
+            "J7 pack harness, fitted separately after qualification",
+            "1 to 2   10k B3977 NTC in parallel with 120k 1%.",
+            "3 to 2   second independent 10k B3977 NTC.",
+            "Both probes attach to the pack. Never bridge IN and SYS.",
+        )
+    ):
+        sh.text(line, 447, 30 + i * 6, 1.65)
+    sh.text("SERVICE  /  ISOLATE ALL SOURCES", 452, 316)
+    for i, line in enumerate(
+        (
+            "Verify polarity across BOTH capacitors.",
+            "100 ohms from VRES to MID and a second",
+            "100 ohms from MID to GND at the same time.",
+            "Check each voltage again after rebound.",
+            "Never jumper IN to SYS. See the bench limits.",
+        )
+    ):
+        sh.text(line, 452, 326 + i * 6, 1.65)
     doc = [
         "kicad_sch",
         ["version", "20260306"],
@@ -342,9 +457,7 @@ def build():
             [
                 "comment",
                 "1",
-                Str(
-                    "Generated by tools/gen_sch.py from tools/design.py - edit those, not this file"
-                ),
+                Str("Source of record is tools/design.py and tools/gen_sch.py"),
             ],
         ],
         ["lib_symbols"] + list(sh.lib.values()),

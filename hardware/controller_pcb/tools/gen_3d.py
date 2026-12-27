@@ -21,6 +21,7 @@ import os
 
 import cadquery as cq
 import layout as L
+import stack as Z
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "3d")
 
@@ -43,6 +44,8 @@ def box(x0, y0, z0, x1, y1, z1):
 def save(name, parts):
     assy = cq.Assembly(name=name)
     for i, (shape, colour) in enumerate(parts):
+        if not shape.val().isValid():
+            raise ValueError(f"Invalid {name} component {i}")
         assy.add(shape, name=f"{name}_{i}", color=colour)
     path = os.path.join(OUT, name + ".step")
     assy.export(path)
@@ -86,7 +89,30 @@ def tact_switch():
         for sy in (-1, 1):
             leg = box(sx * 2.4, sy * 1.6, 0, sx * 3.25, sy * 2.1, 0.15)
             legs = leg if legs is None else legs.union(leg)
-    save("tact_switch_5mm", [(base, BLACK), (cover, SILVER), (button, BLACK), (legs, SILVER)])
+    save(
+        "tact_switch_5mm",
+        [(base.cut(legs), BLACK), (cover, SILVER), (button, BLACK), (legs, SILVER)],
+    )
+
+
+def fan_socket():
+    """Jing C46407 drawing 903-131A101D10100, pin 1 at the origin.
+
+    Use the actual shell, tab and contact positions. Tabs are insertion
+    gauges through the two circular drills. Omit folded retention springs.
+    """
+    front = -(10.15 + 2.71)
+    back = front + 13.6
+    shell = box(-3.7, front, 0, 10.7, back, 6.95).edges("|Y").fillet(0.45)
+    shell = shell.cut(box(-3.1, front - 0.1, 0.48, 10.1, back - 1.0, 6.47).edges("|Y").fillet(0.20))
+    tongue = box(-2.65, front + 0.8, 3.95, 9.65, back - 1.0, 5.70)
+    items = [(shell, SILVER), (tongue, BLACK)]
+    for x in (0, 2.5, 4.5, 7):
+        items.append((box(x - 0.29, -0.125, -3.0, x + 0.29, 0.125, 0), SILVER))
+        items.append((box(x - 0.35, front + 2.0, 3.80, x + 0.35, back - 1.0, 3.95), GOLD))
+    for x in (-3.5, 10.5):
+        items.append((box(x - 0.12, -3.58, -3.75, x + 0.12, -1.84, 0), SILVER))
+    save("fan_socket", items)
 
 
 def usb_c_socket():
@@ -112,7 +138,13 @@ def usb_c_socket():
     )
     shell = outer.cut(inner)
     tongue = box(-3.35, -depth / 2 + 0.9, h / 2 - 0.35, 3.35, depth / 2 - 1.0, h / 2 + 0.35)
-    save("usb_c_socket", [(shell, SILVER), (tongue, BLACK)])
+    parts = [(shell, SILVER), (tongue, BLACK)]
+    for x in (-4.32, 4.32):
+        for y, half in ((3.13, 0.41), (-1.05, 0.48)):
+            parts.append((box(x - 0.11, y - half, -1.12, x + 0.11, y + half, 0), SILVER))
+    for x in (-2.89, 2.89):
+        parts.append((cq.Workplane("XY").center(x, 2.6).circle(0.25).extrude(-0.6), BLACK))
+    save("usb_c_socket", parts)
 
 
 def supercap():
@@ -126,14 +158,70 @@ def supercap():
     cap = (
         cq.Workplane("YZ").center(0, r).circle(r - 0.5).extrude(0.2).translate((start - 0.2, 0, 0))
     )
-    leads = None
+    # Tangent quarter-circle bends make one sweep per lead. Crossing two
+    # cylinders left self-intersecting STEP wires after KiCad re-export.
+    bend = 1.0
+    parts = [(can, SLEEVE), (cap, BLACK)]
     for y in (-1.75, 1.75):
-        flat = cq.Workplane("YZ").center(y, r).circle(lead).extrude(start).translate((0, 0, 0))
-        down = cq.Workplane("XY").center(0, y).circle(lead).extrude(r + lead + 2.6)
-        down = down.translate((0, 0, -2.6))
-        both = flat.union(down)
-        leads = both if leads is None else leads.union(both)
-    save("supercap_8x20_flat", [(can, SLEEVE), (cap, BLACK), (leads, SILVER)])
+        path = (
+            cq.Workplane("XZ", origin=(0, y, 0))
+            .moveTo(0, -Z.TAIL)
+            .lineTo(0, r - bend)
+            .radiusArc((bend, r), bend)
+            .lineTo(start - 0.2, r)
+        )
+        wire = cq.Workplane("XY", origin=(0, y, -Z.TAIL)).circle(lead).sweep(path)
+        parts.append((wire, SILVER))
+    save("supercap_8x20_flat", parts)
+
+
+def pin_header(count):
+    """2.54 mm single strip. Pin one is at (0,0), then down local -Y."""
+    d, pitch = Z.POST, Z.PITCH
+    body = box(-1.27, -(count - 0.5) * pitch, 0, 1.27, 1.27, Z.INSULATOR)
+    pins = []
+    for i in range(count):
+        y = -i * pitch
+        pin = box(-d / 2, y - d / 2, -Z.TAIL, d / 2, y + d / 2, Z.TIP)
+        body = body.cut(pin)
+        pins.append((pin.faces(">Z").edges().chamfer(0.13), GOLD))
+    save(f"wing_header_{count}", [(body, BLACK), *pins])
+
+
+def sink_controller():
+    # onsemi CASE 722AG, X2QFN12. Body envelope, dot at pin 1.
+    body = box(-0.8, -0.8, 0, 0.8, 0.8, 0.4)
+    dot = cq.Workplane("XY").center(-0.5, 0.23).circle(0.09).extrude(0.01).translate((0, 0, 0.4))
+    save("fusb303b", [(body, BLACK), (dot, PAPER)])
+
+
+def socket(row, count, side):
+    """Both rows of each 4814 housing. The inner row receives the header."""
+    x, y = row
+    centre = y + side * Z.PITCH / 2
+    w = Z.SOCKET_WIDTH / 2
+    bottom = Z.STANDOFF - Z.SOCKET_DEPTH
+    shell = box(x - 1.27, -centre - w, bottom, x + (count - 0.5) * Z.PITCH, -centre + w, Z.STANDOFF)
+    holes = [(x + i * Z.PITCH, -y - offset) for offset in (0, side * Z.PITCH) for i in range(count)]
+    return (
+        shell.faces("<Z")
+        .workplane(centerOption="ProjectedOrigin")
+        .pushPoints([(px, -py) for px, py in holes])
+        .rect(Z.SLOT, Z.SLOT)
+        .cutThruAll()
+    )
+
+
+def battery_socket():
+    """S2B-PH-K, side entry. See JST PH catalogue, pages 1 and 3.
+
+    The library bend flares into the PCB inside the drill. Use the outer
+    envelope (including stand-offs) with straight 0.5 square post gauges.
+    The actual shrouded opening and contacts are inside this keepout.
+    """
+    housing = box(-1.95, -6.25, 0, 3.95, 1.35, 4.85)
+    posts = [(box(x - 0.25, -0.25, -3.4, x + 0.25, 0.25, 0), SILVER) for x in (0, 2)]
+    save("ph_side_entry", [(housing, PAPER), *posts])
 
 
 def charger():
@@ -157,8 +245,7 @@ def display_wing():
     board file for product 4814: outline, holes, panel and the three tall parts
     on the side that faces this board. z is height above this board's top.
     """
-    seat = 2.54 + 8.5  # header plastic on this board + the wing's sockets
-    t = 1.6
+    seat, t = Z.STANDOFF, Z.WING_T
 
     def at(x0, y0, z0, x1, y1, z1):  # wing frame (y down) -> model (y up)
         return box(x0, -y1, z0, x1, -y0, z1)
@@ -180,13 +267,11 @@ def display_wing():
 
     standoffs = None
     for x, y in holes:
-        s = cq.Workplane("XY").center(x, -y).polygon(6, 5.0 / 0.866).circle(1.1).extrude(seat)
+        s = cq.Workplane("XY").center(x, -y).polygon(6, 5.0 / 0.866).circle(1.26).extrude(seat)
         standoffs = s if standoffs is None else standoffs.union(s)
 
-    lx, ly = L.LONG_ROW
-    sx, sy = L.SHORT_ROW
-    sockets = at(lx - 1.27, ly - 1.27, 2.54, lx + 15 * 2.54 + 1.27, ly + 1.27, seat)
-    sockets = sockets.union(at(sx - 1.27, sy - 1.27, 2.54, sx + 11 * 2.54 + 1.27, sy + 1.27, seat))
+    long_socket = socket(L.LONG_ROW, 16, -1)
+    short_socket = socket(L.SHORT_ROW, 12, 1)
 
     # underside parts that hang down toward this board
     sd = at(0.0, 12.87, seat - 1.85, 16.93, 26.96, seat)  # microSD socket
@@ -194,15 +279,16 @@ def display_wing():
     under = under.union(at(17.0, 19.3, seat - 1.75, 22.9, 25.2, seat))  # SRAM
 
     px0, py0, px1, py1 = L.WING_PANEL
-    glass = at(px0, py0, seat + t, px1, py1, seat + t + 1.05)
+    glass = at(px0, py0, seat + t, px1, py1, Z.GLASS_TOP - 0.02)
     gx0, gy0, gx1, gy1 = L.WING_GLASS
-    paper = at(gx0, gy0, seat + t + 1.05, gx1, gy1, seat + t + 1.07)
+    paper = at(gx0, gy0, Z.GLASS_TOP - 0.02, gx1, gy1, Z.GLASS_TOP)
     save(
         "display_wing",
         [
             (pcb, BLACK),
             (standoffs, NYLON),
-            (sockets, BLACK),
+            (long_socket, BLACK),
+            (short_socket, BLACK),
             (sd, SILVER),
             (under, BLACK),
             (glass, GLASS),
@@ -211,13 +297,24 @@ def display_wing():
     )
 
 
-if __name__ == "__main__":
+def write(dest=OUT):
+    global OUT
+    OUT = dest
     os.makedirs(OUT, exist_ok=True)
     print("3D shapes:")
     esp32_s3_mini_1()
     tact_switch()
     usb_c_socket()
+    fan_socket()
     supercap()
+    pin_header(16)
+    pin_header(12)
+    sink_controller()
+    battery_socket()
     charger()
     led_rgb()
     display_wing()
+
+
+if __name__ == "__main__":
+    write()

@@ -43,9 +43,10 @@ H = BOARD_L + 2 * END
 BOARDS = [(RAIL + SIDE, END), (RAIL + SIDE + BOARD_W + BETWEEN, END)]  # bottom-left corners
 
 POST = 6.0
-# an M2.5 x 8 screw cuts its own thread in the nylon; the hole goes right through
+# an M2 x 8 screw uses a tapped pilot in the nylon; the hole goes right through
 # so powder left by the printer comes out and the screw cannot bottom
-PILOT = 2.1
+PILOT = 1.6
+HEAD_D = 4.0
 WINDOW = 5.6  # the corner pad left under each post
 EDGE = 0.6  # how far the window stops short of the board's long edges
 
@@ -70,6 +71,13 @@ def holes(x0, y0):
         for dx in (HOLE_IN, BOARD_W - HOLE_IN)
         for dy in (HOLE_IN, BOARD_L - HOLE_IN)
     ]
+
+
+def fasteners(x0, y0):
+    # Bottom left is beside the power LED on both Adafruit boards.
+    # The other diagonal leaves at least 0.55 mm to the nearest land
+    # before tolerances, for heads up to 4 mm across.
+    return ((x0 + HOLE_IN, y0 + BOARD_L - HOLE_IN), (x0 + BOARD_W - HOLE_IN, y0 + HOLE_IN))
 
 
 def holder():
@@ -104,7 +112,7 @@ def holder():
                 TIE_GROOVE,
             )
         )
-        for x, y in holes(x0, y0):
+        for x, y in fasteners(x0, y0):
             body = body.cut(cyl(x, y, PILOT, -1, SEAT + 1))
     for x, y in MAGNETS:
         body = body.cut(cyl(x, y, POCKET_D, SKIN, SKIN + MAGNET_T + 1))
@@ -119,7 +127,8 @@ def boards():
         one = box(x0, y0, SEAT, x0 + BOARD_W, y0 + BOARD_L, SEAT + BOARD_T)
         for x, y in holes(x0, y0):
             one = one.cut(cyl(x, y, 2.5, SEAT - 1, SEAT + BOARD_T + 1))
-            head = cyl(x, y, 4.5, SEAT + BOARD_T, SEAT + BOARD_T + 1.8)
+        for x, y in fasteners(x0, y0):
+            head = cyl(x, y, HEAD_D, SEAT + BOARD_T, SEAT + BOARD_T + 1.8)
             screws = head if screws is None else screws.union(head)
         pcb = one if pcb is None else pcb.union(one)
         top = SEAT + BOARD_T
@@ -152,7 +161,23 @@ def check(shape):
     print(f"  {len(v.Solids())} solid(s), valid: {v.isValid()}")
     print(f"  overlap with the boards, screw heads and magnets: {overlap:.3f} mm3")
     print(f"  closest the print comes to a cable socket: {gap:.2f} mm")
-    return len(v.Solids()) == 1 and v.isValid() and overlap < 0.01
+    for x0, y0 in BOARDS:
+        for x, y in holes(x0, y0):
+            probe = cyl(x, y, PILOT - 0.05, 0.1, SEAT - 0.1).val()
+            cut = v.intersect(probe).Volume()
+            if (x, y) in fasteners(x0, y0):
+                if cut > 1e-5 or v.distance(probe) < 0.01:
+                    return False
+            elif cut < probe.Volume() - 1e-5:
+                return False
+    return (
+        len(v.Solids()) == 1
+        and v.isValid()
+        and overlap < 1e-5
+        and gap >= 0.5
+        and HEAD_D / 2 + (2.5 - 2) / 2 + 0.25 < 2.551
+        and SEAT + BOARD_T - 8 >= 1.5
+    )
 
 
 def write():

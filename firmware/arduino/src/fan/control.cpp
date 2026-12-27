@@ -1,5 +1,5 @@
-// See control.h. The waveform construction is verbatim from the pre-split
-// firmware; PROTOCOL.md is ground truth for the duty table it consumes.
+// Live output follows the HIGH fraction. The captured wall-controller table
+// has the opposite idle level. See docs/HARDWARE.md before changing polarity.
 #include "fan/control.h"
 
 #include <Arduino.h>

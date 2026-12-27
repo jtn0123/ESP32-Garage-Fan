@@ -1,0 +1,74 @@
+# Rev C prototype bench record
+
+Copy this page for each prototype. Every empty box means **untested**.
+Record the measured range, instrument or trace, and result. Stop at the
+first failed gate and identify the change before repeating the test.
+Use the [assembly guide](README.md) and [circuit brief](../../docs/PCB_DESIGN_BRIEF.md)
+for procedures and the [actual-size gauges](fab/fit_check.pdf) for fit.
+
+| Unit | Date and operator | Commit and board marking | Fixture and software build |
+| --- | --- | --- | --- |
+| | | | |
+
+## Before ordering
+
+- [ ] Both manifests verified. Gerbers, drill files, BOM and placement list belong to the same release.
+- [ ] Gauge rulers measure 50 and 20 mm. Actual #4814, headers, can sleeves and glass measured on the fit sheet. All four display screws seat freely, both inner rows engage and the card slides out.
+- [ ] Protected fan breakout measured separately. Record plug, polarity and current capability. Never put the fan lead in a computer.
+
+| Fan source at the proposed J1 end | Cold start | Off | Speed 1 | Speed 12 |
+| --- | --- | --- | --- | --- |
+| Minimum and maximum V under load, target 4.75–5.25 | | | | |
+| Current, dip duration and scope trace | | | | |
+
+- [ ] Supplier confirms exact parts, substitutions, four-layer stack, impedance, rails and tab removal, hole treatment, stencil and placement. Check U1 offset, U14 pin 1, USB overhangs, exposed pads and L1. Retain proof with the build record.
+
+## First board with J6 and J7 empty
+
+Start on the protected Type-C fixture without the fan, display or sensors.
+Disconnect all sources and [discharge each capacitor](README.md#discharge-before-handling)
+before changing the setup. Record each extreme against TP1 except the
+individual can voltages. Use isolated differential measurements there.
+
+| Reading | Cold start | Worst load | Supply removed and restored |
+| --- | --- | --- | --- |
+| J2 current, U2 input and TP3 reservoir | | | |
+| C20 between TP3 and TP12, 0–3 V | | | |
+| C21 between TP12 and TP1, 0–3 V | | | |
+| TP13 system, TP10 enable, TP2 regulated supply | | | |
+| TP14 charger inhibit, high whenever charging is possible | | | |
+| Inactive-port voltage and reverse current | | | |
+
+- [ ] Both USB orientations, default-current rejection, 1.5 A and 3 A advertisements, downgrade, detach, data, recovery and suspend tested. Capture inrush and check the actual resistor pulses and temperature.
+- [ ] Repeat with display and sensors. Check radio, refresh, SD writes, interrupted updates and bus recovery. Record power margin and any resets.
+- [ ] Low-cost print checked with all cables attached. Record base, material, standoff and screw measurements. Verify six free buttons, rods, pane, card access, sensor fasteners, cable tags, magnetic retention and Wi-Fi on steel.
+
+## Before connecting a fan
+
+Use a dummy load and independent scope channels. Keep the S3 powered
+through a brief loss of the simulated fan supply. Record the shortest
+captured interruption and test all PWM phases.
+
+| Condition | J1 and TP4 | TP5 command | TP9 disarmed feedback | Trace and result |
+| --- | --- | --- | --- | --- |
+| Cold boot, reset, held keys and watchdog | | | | |
+| Service, programming and failed PWM setup | | | | |
+| Power loss and recovery with GPIO7 held high | | | | |
+| New arm edge, permitted PWM and OFF | | | | |
+
+- [ ] TP5 stays low until deliberate arming. TP9 stays high after detected loss until a new arm edge. No retained command starts the fan. Test the real fan under supervision only after these checks pass.
+
+## Optional deep assembly
+
+Keep the first board battery-free. Use an **inert block** for fit and a
+**source/sink battery simulator** for electrical tests. Leave the live cell
+disconnected until the specific pack, protection and thermal limits have
+been qualified.
+
+- [ ] Record base, complete pack envelope and clearances on the fit sheet. Check the probe insulation, shunt, shield, wire bends and strain relief.
+- [ ] Record TP14, IN, TP13, TP11 and simulator current on startup, inhibit, open U9 input, power transfer, loss of 3V3 and shutdown. Confirm there is no uncontrolled charge current.
+- [ ] Record both probe curves, cold and hot trips, disconnection faults and polarity. Verify current limit, voltage cutoff, timer, watchdog, stalled bus, lost settings and single-use permission through reset.
+
+**Open issues, trace locations and retest results**
+
+____________________________________________________________________________

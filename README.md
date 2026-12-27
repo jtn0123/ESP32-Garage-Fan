@@ -4,11 +4,15 @@ An ESP32-S2 Feather that replaces the wall controller of an iLiving
 ILG8SF12V-DC 12" shutter fan, after reverse-engineering the proprietary
 control link iLiving runs over a USB-A connector.
 
-**The link is not USB.** It's 5 V power plus active-low PWM at ~100.7 Hz on
-the D+ pin — fan power equals the low fraction of each 9934 µs period, with a
-measured 13-entry duty table (`docs/fan_protocol/PROTOCOL.md`, raw logic-
-analyzer captures in `docs/fan_protocol/captures/`). Never plug the fan's
-cable into a computer: the fan drives 5 V out on VBUS.
+**Never plug the fan cable into a computer.** The fan supplies 5 V on a
+USB-A connector. D+ carries the fan command. The deployed Feather uses the
+HIGH fraction for speed and **solid LOW for off**. The stock wall controller
+has the opposite idle level. See the [live polarity test](docs/HARDWARE.md#the-polarity-gotcha-read-before-changing-the-duty-table)
+before using the [analyzer captures](docs/fan_protocol/PROTOCOL.md).
+
+The [Rev C custom board and printable case](hardware/controller_pcb/README.md)
+are a separate ESP32-S3 prototype. Both released Feather images target the S2.
+Keep the fan and battery disconnected during first power-up.
 
 ## Features
 

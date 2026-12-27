@@ -28,10 +28,15 @@ OUT = os.path.dirname(HERE)
 # TLV3011B are both SOT-23-6 and sit 90 degrees apart. Parts not listed agree.
 # JLCPCB's placement preview is still the check that counts.
 JLC_FIX = {
-    "C7519": (270, 0, 0),  # U7, U8: USB protection
-    "C7484": (180, 0, 0),  # U5: buffer
+    "C7519": (270, 0, 0),  # U8: fan ESD protection
+    "C2682144": (270, 0, 0),  # U5: translating AND
+    "C503431": (180, 0, 0),  # U14: fan interlock latch
+    "C97502": (270, 0, 0),  # U7: two-line USB TVS
+    "C895444": (270, 0, 0),  # U10: Type-C sink
+    "C3235537": (180, 0, 0),  # U11: load switch
+    "C20917": (180, 0, 0),  # Q3: charge request
     "C15127": (180, 0, 0),  # Q1, Q2: transistors
-    "C20345920": (180, 0, 0),  # U4: comparator
+    "C20345920": (180, 0, 0),  # U4, U12: comparators
     "C15483": (270, 0, 0),  # U3: converter
     "C44639442": (270, 0, 0),  # U9: charger
     "C92489": (90, 0, 0),  # U6: barometer
@@ -40,11 +45,6 @@ JLC_FIX = {
     "C165948": (0, 0, 1.57),  # J2: USB-C
     "C46407": (0, 3.5, -1.35),  # J1: KiCad's origin is pin 1
 }
-
-
-# KiCad has no footprint named after the S3 module; the S2's has the same pads. Said
-# plainly in the parts list, so that nobody at the factory queries it.
-BOM_NAME = {"ESP32-S2-MINI-1": "ESP32-S3-MINI-1"}
 
 
 def fitted():
@@ -74,7 +74,7 @@ def bom(parts):
         row["refs"].append(p["ref"])
     path = os.path.join(OUT, "fab", "bom_jlcpcb.csv")
     with open(path, "w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
         for key, row in sorted(
             rows.items(), key=lambda kv: natural(sorted(kv[1]["refs"], key=natural)[0])
@@ -83,7 +83,7 @@ def bom(parts):
                 [
                     " / ".join(row["values"]),
                     ",".join(sorted(row["refs"], key=natural)),
-                    BOM_NAME.get(row["fp"], row["fp"]),
+                    row["fp"],
                     key,
                 ]
             )
@@ -99,7 +99,7 @@ def cpl(parts):
         raise SystemExit(f"no position exported for: {missing}")
     path = os.path.join(OUT, "fab", "cpl_jlcpcb.csv")
     with open(path, "w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
         for ref in sorted(want, key=natural):
             r = placed[ref]
