@@ -96,8 +96,7 @@ def board_components(path, battery):
     require(len(pins) == 28, "Missing header posts")
     for pin in pins:
         tip = pin.BoundingBox().zmax
-        xy = pin.Center()
-        socket = min(sockets, key=lambda s: abs(s.Center().y - xy.y))
+        socket = min(sockets, key=lambda s, y=pin.Center().y: abs(s.Center().y - y))
         require(
             abs(tip - z.TIP) < EPS and z.STANDOFF - tip > 0.70 and tip - (z.STANDOFF - 3.8) > 3.0,
             "Header depth or tip clearance",

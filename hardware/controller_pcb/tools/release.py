@@ -11,7 +11,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -64,22 +63,43 @@ def kicad(*args, out):
     run(CLI, *args, out=out, quiet=True)
 
 
+def clean_report(kind, report):
+    """Accept the complete KiCad 10.0.7 report, ignoring blank lines and timestamps."""
+    lines = [line.strip() for line in report.splitlines() if line.strip()]
+    if kind == "drc":
+        return (
+            len(lines) >= 2
+            and lines[0] == f"** Drc report for {BOARD} **"
+            and lines[1].startswith("** Created on ")
+            and lines[2:]
+            == [
+                "** Report includes: Errors, Warnings, Exclusions **",
+                "** Found 0 DRC violations **",
+                "** Found 0 unconnected pads **",
+                "** Found 0 Footprint errors **",
+                "** Ignored checks **",
+                "- None",
+                "** End of Report **",
+            ]
+        )
+    return (
+        kind == "erc"
+        and bool(lines)
+        and lines[0].startswith("ERC report (")
+        and lines[1:]
+        == [
+            "Report includes: Errors, Warnings, Exclusions",
+            "***** Sheet /",
+            "** ERC messages: 0  Errors 0  Warnings 0",
+            "** Ignored checks:",
+            "- None",
+        ]
+    )
+
+
 def checked_report(kind):
     path = Path("build") / (kind + ".rpt")
-    report = require(path).read_text()
-    required = (
-        [
-            "** Found 0 DRC violations **",
-            "** Found 0 unconnected pads **",
-            "** Found 0 Footprint errors **",
-        ]
-        if kind == "drc"
-        else ["** ERC messages: 0  Errors 0  Warnings 0"]
-    )
-    # Exit status alone cannot detect a stale, truncated or misconfigured report.
-    if any(text not in report for text in required) or not re.search(
-        r"Ignored checks(?::| \*\*)\s*\n\s*- None\s*(?:\*\* End of Report \*\*)?\s*\Z", report
-    ):
+    if not clean_report(kind, require(path).read_text()):
         raise RuntimeError(f"Unclean or incomplete KiCad check in {path}")
 
 

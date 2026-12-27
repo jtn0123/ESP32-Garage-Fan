@@ -91,6 +91,25 @@ def rollback(base):
         os.chdir(here)
 
 
+def invalid_commands(root):
+    before = fingerprint(root)
+    for command in (
+        ("tools/gen_case.py", "check"),
+        ("tools/gen_case.py", "check", "bad.step", "battrey"),
+        ("tools/gen_case.py", "check", "missing.step"),
+        ("tools/gen_case.py", "inside"),
+        ("tools/gen_sensor_holder.py", "picture"),
+    ):
+        result = subprocess.run(
+            [sys.executable, *command], cwd=root, capture_output=True, text=True, timeout=60
+        )
+        if result.returncode == 0 or fingerprint(root) != before:
+            raise RuntimeError(f"Invalid command accepted or changed files: {command}")
+        if "missing.step" not in command and result.returncode != 2:
+            raise RuntimeError(f"Expected usage error for {command}: {result.stderr[-500:]}")
+    print("Invalid CAD commands and missing STEP rejected without writing exports.", flush=True)
+
+
 def test():
     with TemporaryDirectory(prefix="fan-release-") as temp:
         base = Path(temp)
@@ -119,6 +138,7 @@ def test():
             path = root / name
             path.parent.mkdir(exist_ok=True)
             path.write_text("previous release")
+        invalid_commands(root)
         # Catch random object IDs changing which power trace gets room
         # to widen, even if both results independently pass DRC.
         before = fingerprint(root)

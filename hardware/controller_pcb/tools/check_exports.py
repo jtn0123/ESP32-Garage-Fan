@@ -235,7 +235,7 @@ if __name__ == "__main__":
     else:
         raise ValueError(folder)
     for image in folder.glob("*.png"):
-        with Image.open(image) as pic:
+        with Image.open(image, formats=("PNG",)) as pic:
             pic.load()
             require(
                 min(pic.size) >= 900 and np.asarray(pic.convert("L")).std() > 4,

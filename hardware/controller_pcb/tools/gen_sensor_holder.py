@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Draw the printed holder for the two sensor boards into ../case/ (STEP + STL).
 
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_sensor_holder.py
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_sensor_holder.py picture X.png
+With the CAD environment in tools/requirements.txt activated, run
+
+  python tools/gen_sensor_holder.py
+  python tools/gen_sensor_holder.py picture X.png
 
 The SHT41 and SGP41 boards hang on a cable away from the controller so they
 read room air, not the board's warmth. This holds the pair on steel with two
@@ -19,8 +21,8 @@ sensor instead of under it. The side walls keep knocks off the parts. No
 wall is thinner than 1 mm.
 """
 
+import argparse
 import os
-import sys
 
 import cadquery as cq
 from gen_3d import box
@@ -188,14 +190,14 @@ def write():
     print(
         f"sensor holder: {b.xlen:.1f} x {b.ylen:.1f} x {b.zlen:.1f} mm, {v.Volume() / 1000:.1f} cm3"
     )
-    ok = check(shape)
+    if not check(shape):
+        raise ValueError("Sensor holder failed the fit check")
     assy = cq.Assembly(name="sensor_holder")
     assy.add(shape, name="sensor_holder_body", color=cq.Color(0.20, 0.21, 0.23))
     assy.export(os.path.join(OUT, "sensor_holder.step"))
     cq.exporters.export(
         shape, os.path.join(OUT, "sensor_holder.stl"), tolerance=0.02, angularTolerance=0.1
     )
-    return ok
 
 
 def picture(path):
@@ -225,7 +227,11 @@ def picture(path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "picture":
-        picture(sys.argv[2])
-        sys.exit(0)
-    sys.exit(0 if write() else 1)
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("picture").add_argument("path")
+    args = parser.parse_args()
+    if args.command is None:
+        write()
+    else:
+        picture(args.path)

@@ -10,7 +10,9 @@ The shapes are plain blocks at the parts' datasheet sizes: right for checking
 fit and height, not for looks. Needs CadQuery, which KiCad's Python does not
 have:
 
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_3d.py
+With the CAD environment in tools/requirements.txt activated, run
+
+  python tools/gen_3d.py
 
 Axes are KiCad's for a 3D shape: x to the right, y UP the page (the opposite
 of a footprint's y), z up from the board's top face, origin at the footprint's

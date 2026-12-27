@@ -313,7 +313,12 @@ Use KiCad 10.0.7 with its matching symbol, footprint and 3D libraries and
 bundled Python on macOS. The scripts default to the Homebrew application.
 Set `KICAD_APP` to the app's `Contents` directory for another location.
 Use `uv` for the pinned Python 3.12 [dependencies](tools/requirements.txt)
-or set `CAD_PYTHON` to an equivalent interpreter. From this directory run
+or set `CAD_PYTHON` to an equivalent interpreter. The environment builds
+Pillow from a [specific upstream fix](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08)
+for [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).
+The first run needs a C compiler, JPEG and zlib headers. On macOS, use
+the Xcode Command Line Tools and Homebrew's `jpeg-turbo`. The image
+checks only decode generated PNG files. From this directory run
 
 ```sh
 ./build.sh

@@ -2,9 +2,11 @@
 """Draw the printed case into ../case/: base, lid, faceplate, two lengths of
 button cap, a cable tag, two deep bases and a shield (STEP + STL).
 
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_case.py
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_case.py check BOARD.step
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_case.py inside PICTURE.png
+With the CAD environment in tools/requirements.txt activated, run
+
+  python tools/gen_case.py
+  python tools/gen_case.py check BOARD.step
+  python tools/gen_case.py inside PICTURE.png
 
 `check` intersects every case part with a 3D export of the assembled board and
 lists whatever overlaps (add the word `battery` for the battery version);
@@ -35,9 +37,9 @@ same. The battery lies on a flat bed over the magnets, and a separate shield
 sits between it and the solder joints under the board.
 """
 
+import argparse
 import math
 import os
-import sys
 
 import cadquery as cq
 from gen_3d import NYLON, box
@@ -786,24 +788,31 @@ def kit(path):
     )
 
 
-def check(step, battery=False):
-    """Verify the reimported board, moving parts, hardware and print files."""
-    from verify_fit import check_assembly
-
-    check_assembly(step, battery)
-    return 0
-
-
-if __name__ == "__main__":
+def main():
     pictures = {
         "inside": inside,
         "kit": kit,
         "battery": battery_view,
         "long": lambda path: battery_view(path, "long battery"),
     }
-    if len(sys.argv) > 2 and sys.argv[1] == "check":
-        sys.exit(1 if check(sys.argv[2], "battery" in sys.argv[3:]) else 0)
-    if len(sys.argv) > 2 and sys.argv[1] in pictures:
-        pictures[sys.argv[1]](sys.argv[2])
-        sys.exit(0)
-    write()
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command")
+    check = commands.add_parser("check")
+    check.add_argument("step")
+    check.add_argument("variant", nargs="?", choices=("battery",))
+    for name in pictures:
+        commands.add_parser(name).add_argument("path")
+    args = parser.parse_args()
+    if args.command is None:
+        write()
+    elif args.command == "check":
+        from verify_fit import check_assembly
+
+        # Failed checks raise. Never regenerate files on a malformed check command.
+        check_assembly(args.step, args.variant == "battery")
+    else:
+        pictures[args.command](args.path)
+
+
+if __name__ == "__main__":
+    main()

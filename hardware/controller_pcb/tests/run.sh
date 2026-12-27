@@ -26,6 +26,7 @@ for target in ESP32S2 ESP32S3 ESP32 UNKNOWN; do
 done
 python3 tests/board_contract.py
 if [ "${1:-}" != "--logic-only" ]; then
+    python3 tests/reports.py
     for kit in fab case; do
         shasum -a 256 -c "$kit/SHA256SUMS" > "$d/$kit" || { cat "$d/$kit"; exit 1; }
         echo "Verified the $kit package against its release inputs."
