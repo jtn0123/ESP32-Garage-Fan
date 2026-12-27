@@ -38,6 +38,7 @@ C_LCSC = {
     "1n": ("C1588", C0603),
     "100n": ("C14663", C0603),
     "1u": ("C15849", C0603),
+    "4.7u": ("C19666", C0603),
     "10u": ("C15850", C0805),
     "22u": ("C45783", C0805),
 }
@@ -106,7 +107,8 @@ part(
 R("R17", "470", "FAN_DRV", "FAN_DP", "fan")
 R("R16", "10k", "FAN_PWM", "GND", "fan")
 R("R18", "10k", "FAN_VBUS", "FAN_DM", "fan")
-R("R1", "4.7k", "FAN_VBUS", "GND", "fan")  # bleed: rail is truly 0 V when fan is off
+# Bleed. Strong enough that a hot D1's leakage from USB-C cannot look like the fan's 5 V.
+R("R1", "1k", "FAN_VBUS", "GND", "fan")
 C("C3", "1u", "FAN_VBUS", "GND", "fan")
 C("C4", "100n", "FAN_VBUS", "GND", "fan")
 part(
@@ -183,7 +185,9 @@ part(
     "power",
     at=(12.7, 12.7),
 )
-C("C1", "10u", "VIN_OR", "GND", "power")
+# Large, because it also soaks up the spike when a live USB-C cable is plugged in:
+# U2 is rated for 7 V at most.
+C("C1", "22u", "VIN_OR", "GND", "power")
 C("C2", "100n", "VIN_OR", "GND", "power")
 R("R2", "180k", "ILIM", "GND", "power")  # 129/150/174 mA min/typ/max
 # Two 3.0 V supercaps in series, hand-soldered, lying flat. They share up to 5.0 V, and
@@ -281,6 +285,10 @@ C("C11", "22u", "+3V3", "GND", "power")
 C("C12", "22u", "+3V3", "GND", "power")
 R("R9", "1M", "+3V3", "FB", "power")
 R("R10", "180k", "FB", "GND", "power")  # 0.5 V * (1 + 1M/180k) = 3.28 V
+# Bleed: empties the 3.3 V rail while the converter is off. Without it the sense
+# dividers would hold the rail part-way up through the module's pins, and the module
+# only resets for certain when EN starts below 0.8 V.
+R("R33", "4.7k", "+3V3", "GND", "power")
 
 # ----------------------------------------------------- battery (optional)
 # U9 sits between the reservoir and the converter. On the fan or USB-C it
@@ -356,9 +364,11 @@ part(
     {"1": "BAT_TS", "2": "GND"},
     "battery",
 )
-C("C22", "1u", "V_RES", "GND", "battery")
+# The charger wants at least 1 uF on IN and BAT, counted at their working voltage,
+# where a 1 uF part has less than that left.
+C("C22", "4.7u", "V_RES", "GND", "battery")
 C("C23", "10u", "V_SYS", "GND", "battery")
-C("C24", "1u", "VBAT", "GND", "battery")
+C("C24", "4.7u", "VBAT", "GND", "battery")
 R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # no charging until the firmware pulls it low
 R("R27", "1M", "VBAT", "SENSE_BAT", "battery")
 R("R28", "1M", "SENSE_BAT", "GND", "battery")
@@ -394,8 +404,9 @@ MCU = {
     "IO8": "AIR_G",
     "IO10": "SENSE_BAT",
     "IO16": "CHG_OFF",
-    "IO17": "IO17",
-    "IO18": "FAN_PWM",
+    # Not IO18: the chip drives that one HIGH for 60 us as it powers up. IO17 only goes low.
+    "IO17": "FAN_PWM",
+    "IO18": "IO18",
     "USB_D-": "USB_DM",
     "USB_D+": "USB_DP",
     "TXD0": "TXD0",
@@ -567,7 +578,7 @@ for i, net in enumerate(
         "FAN_DM",
         "TXD0",
         "RXD0",
-        "IO17",
+        "IO18",
         "BB_EN",
         "VBAT",
     ),

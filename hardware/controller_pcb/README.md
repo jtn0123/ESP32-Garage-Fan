@@ -61,7 +61,7 @@ what they are for:
 | J6 BAT, + and − | Battery socket, soldered on the underside. The underside repeats + and − in larger print |
 | GND, 3V3, VRES, EN, VBAT | Test pads, each named straight above: ground, 3.3 V, reservoir voltage, converter enable, battery voltage |
 | FAN 5V, PWM, D- | Test pads: the fan's 5 V and its two signal lines |
-| TX, RX, IO17 | Test pads: serial port and the spare pin |
+| TX, RX, IO18 | Test pads: serial port and the spare pin |
 
 The part numbers are 0.8 mm tall with a 0.15 mm stroke. That is small, because
 the board is dense, and JLCPCB may print them slightly soft. The words that keep you
@@ -81,7 +81,17 @@ Things only you can check, most important first.
    above the wing's own circuit board**, tape included. I drew 1.05 mm without having
    seen one. Up to 1.9 mm fits; more than that and the lid would press on the
    glass, so raise `GLASS_TOP` in `tools/gen_case.py` first.
-3. **Check every part in JLCPCB's placement preview.** JLCPCB draws parts from its
+3. **Measure the fan's 5 V while it works.** This is the one number the power design
+   rests on that nobody has measured. On the rig in use today, put a multimeter
+   across + and − on the fan-side breakout, with the controller connected and
+   running. Read it with the fan off, at speed 1 and at speed 12. The rig draws
+   about 110 mA, close to what this board will.
+   - 4.75 V or more at every speed: good.
+   - 4.5 to 4.75 V: it should work, with little to spare. Plan on fitting the battery.
+   - Under 4.5 V: do not order. The board might never start.
+
+   Hold the probes so they cannot touch each other, and leave the wiring as it is.
+4. **Check every part in JLCPCB's placement preview.** JLCPCB draws parts from its
    own library, with its own idea of "not turned" and "centre".
    `tools/gen_fab.py` corrects for that part by part, and on paper every part
    lands on its pads. That comparison used the library drawings as I found them on
@@ -100,9 +110,10 @@ Things only you can check, most important first.
 
    If one is wrong, turn or move it in their viewer. Do not order with any part
    off its pads.
-4. **The barometer is about $12** of the parts cost. If it is out of stock, untick U6: the firmware already
+5. **The barometer is about $12** of the parts cost. If it is out of stock, untick U6: the firmware already
    runs without a barometer.
-5. **Stock moves.** Every part was in stock on 2026-12-25. The scarcest are the
+6. **Stock moves.** Every part was in stock on 2026-12-25, and C19666
+   (C22, C24, added a day later) is a common part LCSC lists in the hundred thousands. The scarcest are the
    fan socket (570) and the start-up comparator U4 (672). Rev A's comparator,
    a TLV3012B, had fallen to 2, which is why rev B uses a TLV3011B with a
    transistor. JLCPCB's order page flags anything out of stock.
@@ -513,8 +524,15 @@ smaller piece of steel or off the edge of it.
   schematic. 7 warnings remain, all "silkscreen clipped by board edge": the
   drawn outlines of the two sockets and the module hang over the edge because
   the parts do. Nothing is lost.
-- 104 parts; 82 fitted by the factory, 4 by you, plus the battery socket if you
+- 105 parts; 83 fitted by the factory, 4 by you, plus the battery socket if you
   want it. The rest are test pads and mounting holes.
+
+- Wiring rebuilt from the order files alone (Gerbers, drill file, parts list, placement
+  file and JLCPCB's own part drawings) and compared with the schematic: all 94 nets
+  match, no short, no break (2026-12-26).
+- JLCPCB's published limits for copper, holes, slots, solder mask and board edge:
+  all met. Some printed names sit closer to pads than their 0.15 mm, so the edge of a
+  letter may be trimmed.
 
 What the checks do not prove: that the power stage starts on your fan, that
 the charger behaves as its datasheet says, that
