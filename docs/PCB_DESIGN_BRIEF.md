@@ -71,10 +71,23 @@ was recharging hard and the fan was supplying about 200 mA. That is a
 coincidence in time, not a proven cause, but it is why the limiter stays well
 under 200 mA and the planned charge rate is low.
 
+## The working rig and this board, side by side
+
+The rig (Feather, shifter, battery) runs the fan every day, so what it has in common with
+the board is proven. `docs/HARDWARE.md` has its wiring.
+
+| | Rig in use | This board | Proven? |
+| --- | --- | --- | --- |
+| Fan signal | 3.3 V pin → BSS138 shifter → the fan's 5 V level | 3.3 V pin → U5 → the fan's 5 V level | Same polarity (LOW is off), timing and voltage. New: U5 drives the line through 470 Ω both ways. The rig pulls it HIGH through 10 kΩ and LOW through about 40 Ω |
+| Power | The fan's 5 V, through the Feather's charger | The fan's 5 V, through a 150 mA limit and a reservoir | The supply is proven with a battery. **Running without a battery is new** |
+| Signal while the controller restarts | Floats HIGH, which is full speed | Held LOW, which is off | New, and better |
+| Display and sensors | FeatherWing, SHT41, SGP41 | The same ones | Yes, at the same pins on the wing |
+| Processor | ESP32-S2 | ESP32-S3 | New: the firmware needs a port |
+
 ## The board as built
 
 69 × 61.5 mm, four layers. All parts are on top except the optional battery
-socket. 99 parts on the schematic; the factory fits 77, four are soldered by
+socket. 106 parts on the schematic, test pads and holes included; the factory fits 84, four are soldered by
 hand, and the battery socket is a fifth if wanted.
 
 ### Processor
@@ -136,6 +149,12 @@ its own diode, so the two 5 V supplies never meet.
   floats, which leaves Q2 and the converter off.
   The ESP32 starts once, from a full reservoir, and not on a rising rail. That
   is what removes the boot loop. Expect about 13 seconds from plug-in to boot.
+  C8 (22 nF) averages that supply over about 7 ms. With the 1 nF drawn first, the dip of a
+  single Wi-Fi burst could switch the board off with up to 3.7 V still in the reservoir,
+  and a fan plug switched back on at that moment could restart it before the 3.3 V had
+  emptied. In simulation 22 nF removes that, with
+  supercapacitors of the resistance the README asks for, and rides through a few tenths of a second
+  to a second longer.
 - **Converter** (TPS63020 buck-boost): holds 3.3 V while the reservoir is
   anywhere between 5 V and about 2.8 V. (The 2.58 V switch-off is measured after
   D4, which costs up to 0.3 V.)
@@ -143,8 +162,11 @@ its own diode, so the two 5 V supplies never meet.
   is off. The module resets for certain only if its EN pin starts below about 0.8 V,
   and without the bleed the two voltage dividers could hold the rail above that
   through the module's pins while the reservoir fills. It costs 0.7 mA.
-- **Input capacitor** (C1, 22 µF): also absorbs the spike when a live USB-C cable is
-  plugged in. The limiter is rated for 7 V at most.
+- **Input capacitor** (C1, 22 µF) with a 1 Ω damping resistor (R34) in its ground leg.
+  Plugging in a live cable makes the cable's inductance ring with C1, and the limiter is
+  rated for 7 V at most. By simulation the peak without R34 reaches 7.1 V with 1 m of
+  heavy cable and 7.6 V with 2 m; with it, 5.3 V. It carries no supply current, so it
+  costs no voltage.
 - The firmware can read the fan's 5 V and the reservoir voltage.
 
 The board should draw about 0.4 W, near 90 mA from the fan. That is an
@@ -184,9 +206,10 @@ the fan holding 4.75 V or more, loads estimated) puts numbers on it, as averages
   about −12 °C the chip may take the cold thermistor for a missing one, so in
   deep cold the firmware must stop charging itself.
 - **R26** holds charging off until the firmware drives GPIO 16 low. It pulls up
-  to 3.3 V, so it has no hold while the converter is still off: for the last
-  second or two of filling the reservoir the charger may pass its default
-  10 mA.
+  to 3.3 V, so it has no hold while the converter is off. That matters only if the 3.3 V
+  is lost with a full reservoir, as with a shorted sensor cable: the charger may then run
+  at the last rate set. While the reservoir first fills, the converter is on long before
+  the charger has enough voltage to start.
 - The charger disconnects the battery at 3.0 V. The comparator then latches the
   converter off, so a flat battery does not cause a restart loop. On battery
   alone the board starts only above about 3.84 V.
@@ -202,8 +225,8 @@ the fan holding 4.75 V or more, loads estimated) puts numbers on it, as averages
   converter and the module.
 - USB-C for flashing and recovery, wired to the module's native USB, with BOOT
   and RESET buttons.
-- The module's antenna hangs over the board's right edge, past the wing, with
-  no copper under it.
+- The module's antenna ends level with the board's right edge, past the wing, over bare
+  board with no copper on any layer.
 - Eleven test pads: ground, 3.3 V, reservoir, converter enable, battery, fan
   5 V, both fan signal lines, the serial port and the spare pin.
 
@@ -225,11 +248,28 @@ None of it is started.
 
 - A PlatformIO environment for the ESP32-S3 module with the GPIO numbers
   above. The current environments target the Feather ESP32-S2.
+  - **Set `FAN_SPARE_PIN` as well as `FAN_PWM_PIN`, or better, drop it.** The firmware
+    holds the spare pin HIGH from start-up, and its default is GPIO 17: the fan's signal
+    on this board. Changing only the PWM pin would kick the fan to full speed for a moment
+    at every boot, and leave it there if attaching the PWM failed. R18 already pulls D− up
+    here.
+  - Today's firmware compiles for the S3 with only pin and board settings changed
+    (2026-12-26, no warnings; never run). It takes 64 % of a 1.9 MB slot.
+  - Give `Wire.begin()` the pins (38, 39). Without them the S3 uses its own defaults,
+    which are not these pins.
+  - Choose the partition table at the first flash over USB, since an update over Wi-Fi
+    cannot change it. The image already fills 90 % of today's slot. Two slots of about
+    1.9 MB fit in the 4 MB, with room for a core dump.
+  - `/api/pinprobe` reads the processor's own pin, before U5 and R17, so it cannot see a
+    fault in either.
 - Stay inside the power budget (see "Power"), on every board without a battery:
   - At boot, leave Wi-Fi off until GPIO 2 shows the reservoir at 4.2 V or more, or
     has stopped rising. The board switches on at about 3.84 V, with little stored.
   - Keep Wi-Fi power saving on, run the processor at 160 MHz or less, and lower the
-    transmit power if the signal allows.
+    transmit power if the signal allows. None of that is the default: `wifi_link.cpp`
+    turns power saving off, and the S3 starts at 240 MHz and 20 dBm.
+  - Stop flash and card writes when GPIO 1 shows the fan's 5 V gone and there is no
+    battery.
   - During an update, pause whenever GPIO 2 falls below about 3.6 V and go on when it
     has recovered. Do not refresh the display or write the card at the same time.
 - Button handling, kept consistent with the web controls and MQTT state, and
@@ -264,17 +304,20 @@ None of it is started.
     datasheet contradicts itself on whether a "reset after 15 seconds of silence" is
     armed by default, and 0x40 disarms it. Such a reset cannot restart this board,
     because D4 goes on feeding it; it would only drain the reservoir for a second.
+    The datasheet's wording suggests once per plug-in, not every 15 seconds.
     On the first board, read the register before writing it.
   - `IC_CTRL` 0x7 = 0xAB: restart 0.2 V below the stop, 12-hour safety timer,
     I2C watchdog off. The default 6 hours is too short for 50 mA into 700 mAh;
     12 covers a top-up. Filling a flat pack takes a little
-    longer than that, so a timer stop means start again, not a fault.
+    longer than that, so a timer stop means start again, not a fault. If the fan's 5 V is
+    only about 4.2 V the pack never reaches the stop voltage and the timer ends every charge.
   - With its watchdog left on, the chip goes back to its defaults (10 mA,
     4.20 V) after 160 seconds without I2C traffic. With it off, the settings
     stay until the chip loses power. Read them back every minute and rewrite any
     that changed. To stop charging, drive GPIO 16 high; do not rely on a register.
   - Settings in the web console: charging on/off, rate, stop voltage. Keep the
-    stop voltage at or below 4.20 V in code.
+    stop voltage at or below 4.20 V in code, and drive GPIO 16 high if GPIO 10 ever reads
+    more than 0.1 V above it. The chip itself accepts 4.65 V, which would harm the cell.
 - The two lights, dimmed with PWM (five channels; the fan uses one of the
   chip's eight). Neither can show that the fan is really turning, because the
   fan reports nothing back.
@@ -286,6 +329,8 @@ None of it is started.
   - Dimmer at night, and a web setting to turn them off.
 - Battery readout: there is no fuel gauge. Show the voltage from GPIO 10 and
   "no battery" when there is none. A percentage would be a rough guess.
+- Do not show the barometer's own temperature as room temperature. It sits in a closed case
+  that is probably 4 to 5 °C warmer than the room.
 - Optional: report the fan 5 V and reservoir voltages.
 
 ## Open items
@@ -294,17 +339,18 @@ None of it is started.
 - Measure the wing's holes, socket rows and seated height against the board
   before ordering.
 - Confirm the fan accepts the buffer's signal, and what it does with the line
-  LOW at its own power-up. A first answer needs no new board: on the rig in use
-  today, measure the high and low levels on D+ with the fan running, and compare
-  them with this board's 470 Ω in series (the old rig pulls up through 10 kΩ).
-- On the first board, measure the 5 V input's overshoot when a USB-C charger is
-  plugged in, with a scope at C1. Keep it below 6.5 V. A simulation gives about 5.9 V
-  with a 1 m cable and close to 7 V only with a long, thick one. If it goes higher,
-  add a clamp diode or a small series resistor and capacitor to ground there.
+  LOW at its own power-up. The fan's input circuit is unknown, and two meter readings on
+  today's rig say most of what matters ("Before you order" in the board's README). The rig
+  pulls the line LOW through about 40 Ω and HIGH through 10 kΩ; this board does both
+  through about 500 Ω. If the fan pulls the line up, LOW ends up higher here than on
+  the rig; if it loads the line, HIGH ends up higher.
+- If a scope is at hand, measure the 5 V input's overshoot on the first board, at C2, when
+  a live USB-C cable and the fan's plug go in. Simulation says 5.3 V; keep it below 6.5 V.
 - On the first board, check that the 3V3 pad falls below 0.5 V while the reservoir
   fills, and between a forced brown-out and the restart.
 - **Before ordering, measure the fan's 5 V under load** ("Before you order" in the
-  board's README). The board needs about 4.5 V there to start with the worst parts.
+  board's README). It decides whether the board needs its battery. By simulation, starting
+  without one takes 4.2 V with typical parts and up to 4.4 V with the worst ones.
 - Measure the board's real draw during boot, Wi-Fi association, display
   refresh, microSD writes and OTA, and check it against the 150 mA limit.
 - With a battery: measure the reservoir under load. Charging to 4.00 V needs it

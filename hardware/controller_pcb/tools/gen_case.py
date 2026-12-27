@@ -123,7 +123,7 @@ PLUG = (28.5, 41.0, 37.5, 46.0)  # the battery's plug in J6, with its wires' fir
 PORTS = (
     (0.55, 17.05, -1.0, 8.5, 1.5),  # J1 fan cable (USB-A shape)
     (42.0, 49.0, -0.3, 4.5, 1.2),  # J3 sensors
-    (51.4, 64.2, -1.9, 5.1, 2.5),  # J2 USB-C
+    (51.4, 64.2, -1.9, 5.1, 1.5),  # J2 USB-C
 )
 FLARE = 0.6  # every opening widens by this much at the surface, to lead a plug in
 # Two tongues below the fan and sensor openings: a neck with a wider head. A cable tie
@@ -186,7 +186,9 @@ SLEEVE_D, SLEEVE_END = PIPE_HOLE + 2.0, 1.2
 # The air light's sleeve is open below this height on the side that faces the USB-C
 # socket, which it would almost touch. That side faces away from the fan light.
 SLEEVE_OPEN = (1.2, 4.0)  # how far from the rod's middle, and up to what height
-FLANGE_Z = (6.7, 7.7)  # 0.5 below the guide: the lid never presses a switch, and little rattle
+# 0.8 below the guide: with every part at the wrong end of its tolerance the lid still
+# does not press a switch, which would hold the board in reset.
+FLANGE_Z = (6.4, 7.4)
 PROUD, SUNK = 1.0, -1.0  # cap tops above the front: everyday buttons, RST and BOOT
 
 
@@ -287,7 +289,8 @@ def base(battery=False):
     for x, y in MAGNETS:
         body = body.cut(cyl(x, y, POCKET_D, back + SKIN, magnet_top + 0.1))
     # beside the fan opening the inner lip would end in a sliver 0.2 mm thin
-    body = body.cut(at(-GAP - LIP_T, H - 1.5, 0, PORTS[0][0] + 0.1, H + GAP + 0.1, LIP + 0.1))
+    end = H + GAP + LIP_T + 0.1
+    body = body.cut(at(-GAP - LIP_T, H - 1.5, 0, PORTS[0][0] + 0.1, end, LIP + 0.1))
     return body.cut(ports()).union(tongues())
 
 
