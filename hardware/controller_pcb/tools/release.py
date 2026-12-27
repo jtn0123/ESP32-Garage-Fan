@@ -17,6 +17,7 @@ import sys
 import tempfile
 import zipfile
 
+import kit_manifest
 import layout
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -397,18 +398,6 @@ def release_inputs():
     return {p.relative_to(ROOT): hashlib.sha256(require(p).read_bytes()).hexdigest() for p in paths}
 
 
-def manifest(mode, inputs):
-    """Tie each export to the exact inputs present at the start of the run."""
-    folder = Path(mode)
-    digests = inputs.copy()
-    for path in folder.rglob("*"):
-        if path.is_file():
-            digests[path] = hashlib.sha256(require(path).read_bytes()).hexdigest()
-    with (folder / "SHA256SUMS").open("w") as f:
-        for path, digest in sorted(digests.items()):
-            f.write(f"{digest}  {path}\n")
-
-
 def publish(products):
     """Only replace generated files. Preserve other files and roll back on failure."""
     backup = Path("previous")
@@ -485,7 +474,9 @@ def main():
             if inputs != release_inputs():
                 raise RuntimeError("Sources changed during the export. Run the release again.")
             for path, _ in products:
-                manifest(path, inputs)
+                kit_manifest.check_destination(ROOT, path)
+                data = kit_manifest.contents(Path.cwd(), path, inputs)
+                (Path(path) / "SHA256SUMS").write_text(data)
         publish(products)
     except BaseException:
         print(f"Generation failed. Diagnostics retained in {stage}", file=sys.stderr)

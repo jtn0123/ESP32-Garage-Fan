@@ -132,7 +132,7 @@ SHIELD_EDGE = (WING_HOLES[0][0], 0.5, WING_HOLES[1][0], 44.2)
 SHIELD_NOTCH = (26.0, 35.5, 44.5)  # J6 and J7 wire corridor
 PEGS = [(30.0, 5.0), (53.0, 5.0), (14.0, 26.0), (30.0, 21.3), (54.0, 21.3), (14.0, 38.0)]
 # Exposed part of the seated plug, forward of the shrouded header.
-PLUG = (29.6, 41.0, 36.4, 45.42)
+PLUG = (29.6, 41.0, 36.4, 45.45)
 FRONT_SCREW, BACK_SCREW, DEEP_SCREW = 12, 10, 12
 SHAFT = 2.45  # plain shank gauge. Check the real M2.5 threads through the Wing.
 

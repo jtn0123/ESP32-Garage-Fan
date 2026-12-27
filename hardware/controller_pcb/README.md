@@ -80,9 +80,10 @@ Require the actual placement proof before assembly. Check stock and every
 substitution. Compare with [top](fab/board_top.png) and [bottom](fab/board_bottom.png).
 Some component references are on the reverse under their matching footprints.
 
-- U1 must be **ESP32-S3-MINI-1-N4R2**, antenna at the right edge. The
-  placement datum is the pad array, offset from the module centre. Check
-  every pad, the antenna overhang and the two header rows.
+- U1 must be **ESP32-S3-MINI-1-N4R2**, antenna flush with the right edge.
+  The placement datum is the pad array, offset from the module centre.
+  Check every pad, the copper keepout and the two header rows. Review
+  [mounting and radio clearance](#mounting-and-radio-clearance) before choosing a back.
 - Check pin 1 on U1–U14, especially U6, U9, U10 and U14. U11 must be
   **TPS22917L** with active-low enable. Check Q1–Q3, D1/D2 bands, D3/D5
   orientation and both L1 lands on 2.70 mm centres. Verify the LED common
@@ -108,7 +109,7 @@ Some component references are on the reverse under their matching footprints.
 | Item | Specification |
 | --- | --- |
 | C20 and C21 | Two measured, matched **1 F 3.0 V** EDLCs. Same type, capacitance ratio ≤ 1.10, DC ESR ≤ 0.4 Ω each, 3.5 mm lead pitch, sleeved size ≤ Ø9 × 22 mm. See the [VEC3R0105QG drawing](https://cms.nacsemi.com/content/AuthDatasheets/VINATech/VEC_3R0_105_QG_0813_data_sheet_%5B%C3%87%C2%A5%C3%81%C3%98%5D_Ver.9.3%28R0%2C210201%29.pdf). Respect the 65 °C rated limit at 3 V. No 2.7 V substitutes. |
-| J4 and J5 | Straight, single 16- and 12-pin strips, 2.54 mm pitch, 0.64 mm square. Request [Samtec MTSW or HMTSW](https://suddendocs.samtec.com/catalog_english/mtsw.pdf), lead style 09, single row S, gold contact L, **0.460 inch exposed post** over a 2.54 mm insulator. Confirm the drawing and lead-free process with the supplier. Short stock breakaway headers will not reach. |
+| J4 and J5 | Straight, single 16- and 12-pin strips, 2.54 mm pitch, 0.64 mm square. For lead-free assembly request [Samtec HMTSW](https://suddendocs.samtec.com/catalog_english/mtsw.pdf), lead style 09, single row S, gold contact L, **0.460 inch exposed post** over a 2.54 mm insulator. Samtec lists MTSW for lead wave only. Confirm the custom drawing before purchase. Short stock breakaway headers will not reach. |
 | Display stack | Six M2.5 female-to-female **15 mm** through-threaded standoffs, 5 mm across flats. Four take the Wing and two support the button strip. Use insulating nylon at both antenna-side ears, including both screws at each ear. |
 | Front screws | Six M2.5 × **12 mm** overall, 90° countersunk, head ≤ 4.7 mm. Trial-fit through the Wing's 2.5 mm drills without forcing threads into the PCB. |
 | Rear screws | Six M2.5 × **10 mm** pan heads for the standard base, **12 mm** for either deep base. Head ≤ Ø5 × 2.1 mm. Use a slim driver in the deep pockets. |
@@ -149,8 +150,10 @@ adds J6. J7 consists of wire pads. No battery is supplied by these files.
    to charge. TP14 must stay high while the reservoir can charge a cell.
    Check both capacitors separately throughout the ramp, retention and
    discharge. Neither may go negative or exceed 3 V.
-4. Power down and discharge before fitting anything. Repeat with the
-   display and sensors. Prove J2 data and VBUS sensing on both orientations,
+4. Power down and [discharge](#discharge-before-handling) before fitting
+   anything. Attach the [temporary test leads](#access-with-the-display-fitted)
+   before lowering the display. Repeat with the display and sensors.
+   Prove J2 data and VBUS sensing on both orientations,
    including a self-powered board and a sleeping or disconnected host.
    Check both sources together, each alone and the unplug transitions.
    There must be no back-power, fan command or unintended charge request.
@@ -174,10 +177,37 @@ adds J6. J7 consists of wire pads. No battery is supplied by these files.
 | TP6 | FAN_DM | TP13 | V_SYS |
 | TP7 | TXD0 | TP14 | CHG_OFF, high inhibits U9 |
 
+### Access with the display fitted
+
+The Wing covers **TP4–TP9**. Run the fan tests on an open fixture outside
+the case, using the 15 mm standoffs. With the board discharged, attach
+short insulated leads at TP4, TP5 and TP9. Add TP6–TP8 only if needed.
+Use insulated supports and strain relief. Do not lever a probe under the
+display or use a test pad to support the weight of a cable.
+
+The [fit check](tools/verify_fit.py) allows 1 mm across each lead, routed
+3–4 mm above the controller. With the ports towards you, take TP4–TP6 out
+to the left. Jog TP6 1.6 mm towards the ports to miss TP5. Run TP7–TP9
+towards the exposed test row, shifting TP9 1.5 mm left to clear the
+standoff. The tightest modeled lead clearance is 0.30 mm. Dry-fit the
+actual insulated wires, check for shorts and check that the Wing seats
+freely. Disconnect, discharge and remove the temporary leads before closing
+the shell or measuring radio performance.
+
+The eight pads on the straight row remain accessible with the lid off.
+From left to right they are **TP12, TP1, TP2, TP3, TP10, TP11, TP13, TP14**.
+Keep the row clear for the two-resistor fixture.
+
 ### Discharge before handling
 
-Stop the fan. Disconnect the fan, USB, any pack and every other power
-source. Use an insulated fixture to connect **two separate 100 Ω resistors
+Stop the fan. Disconnect the fan, USB and every other source. On the
+battery-free unit lay the back flat, remove the six front screws and
+lift the front parts straight off. Leave the rear screws, controller and
+Wing seated. Treat the board as energized until both readings below pass.
+Keep any simulator disconnect accessible outside the fixture. Never bury
+a connected pack under this board for a trial.
+
+Use an insulated fixture to connect **two separate 100 Ω resistors
 at the same time**, rated at least ¼ W each at the operating temperature.
 
 | Capacitor | Red meter lead | Black meter lead | Resistor goes across |
@@ -225,7 +255,10 @@ at the main caps. All three lid vents must stay clear.
    Check both rods in their guides with the plate in place. Trim and polish
    them flush. Bond only in the guides, leaving the LED ends clean.
 2. Bond six discs in the back behind the 1.2 mm skin. Keep the magnets
-   captive, the coating intact and the adhesive flush. Allow full cure
+   captive and the coating intact. The pockets are 3.0 mm deep. Check the
+   actual discs and adhesive together with a straightedge. Keep the bond
+   in the side clearance if the discs take the full depth. Reject a proud
+   or loose disc, especially under the deep-back bed. Allow full cure
    away from the electronics. Check the rear screw pockets and the gap
    under every solder joint. Keep metal out of the antenna area.
 3. Seat the controller component-side up, connectors towards the tongues.
@@ -250,6 +283,22 @@ at the main caps. All three lid vents must stay clear.
    independent retention if the unit could fall or the cables pull it off.
 
 [Open assembly](case/case_open.png) · [Cable end](case/case_cable_end.png) · [Rear](case/case_back.png) · [Complete STEP](case/assembly.step)
+
+### Mounting and radio clearance
+
+The modeled antenna is **8.50 mm from steel** with the standard back.
+For a second **battery-free** trial on steel use the
+[wide deep back](case/case_base_battery.stl) with six 12 mm rear screws
+and the same front parts. Leave J6 and J7 empty and omit the shield, pack
+and probes. This moves the steel to **23.00 mm**. The nearest disc moves
+from 15.56 to 24.02 mm. Recheck cable pull and retention at the extra depth.
+
+[Espressif recommends 15 mm of clearance around the antenna](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/pcb-layout-design.html).
+Neither assembly achieves this in every direction. The Wing PCB is about
+14.27 mm away and the controller substrate continues under the antenna.
+Compare range, throughput and reconnects off steel and on the actual wall
+with the display and fan active. If unreliable, change the installation or
+revise the antenna placement before building more units.
 
 ### Remote sensors
 
@@ -283,7 +332,11 @@ adhesive, centre at (35.5, 30.25) and (41.2, 30.25) from the PCB corner.
 The STEP assemblies include the block and probes for fit only.
 
 Route a dummy loom from the probes to the right of the battery leads. Use
-the shield opening between PCB X 26 and 44.5, starting at Y 35.5.
+the shield opening between PCB X 26 and 44.5, starting at Y 35.5. The
+power gauge exits the block at the cable end, centred through its thickness
+between X 30 and 36. It reserves 4.5 mm beyond the block to turn back
+towards J6, with 0.6 mm clear above the block. Try the actual lead exit
+and strain relief on the inert block. The gauge checks free space only.
 Check the actual plug, wire bundle, shunt insulation and bend radii. Seat
 the shield on all four shoulders, smooth side towards the block, pegs up.
 Verify the notch faces the harness and no post or wire can press on the
@@ -347,9 +400,14 @@ checks only decode generated PNG files. From this directory run
   the cases against the current routed board. The combined invocation
   stages and checks both before replacing files. Failures retain their
   diagnostics in `build/`. Use `tests/run.sh --logic-only` during edits. The
-  full run also checks both manifests against the source and exports.
+  full run checks the complete inventories of both manifests against the
+  source and exports. Keep old order and print files outside `fab/` and
+  `case/`. The release stops if it finds an unexpected export there.
 - The checker reconstructs the nets from the actual zipped copper, masks,
-  paste and drills. It compares order rows with placement and population.
+  paste and drills. It matches every mask and stencil flash on both faces
+  to KiCad pad outlines, including the unnumbered thermal windows. It checks
+  each BOM value, footprint, catalogue code and reference against the design
+  and each placement against its corrected centre, angle and side.
   It reopens the print meshes, board and assembled solids and checks fit
   against maximum-size component, plug and fastener gauges. Board and
   case STEP files share the top-left PCB datum with **Y negative** towards
@@ -361,7 +419,8 @@ checks only decode generated PNG files. From this directory run
   It saves measurements and worst-case circuits under `build/power`.
   Run `python3 tests/release_failures.py` in the CAD environment to replay
   the saved route in a private copy and require an exact board match.
-  The same test injects bad ERC/DRC results, missing models, a rotated
-  U14, a wrong Gerber revision, a stale ZIP, export errors and a partial
-  publication failure.
+  The same test injects incorrect assembly rows, missing and shifted
+  stencil and mask openings, extra rear paste, bad ERC/DRC results,
+  missing models, a rotated U14, a wrong Gerber revision, a stale ZIP,
+  export errors and a partial publication failure.
   These tests never flash the Feather.

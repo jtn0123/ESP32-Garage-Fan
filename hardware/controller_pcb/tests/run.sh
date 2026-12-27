@@ -5,8 +5,10 @@ cd "$(dirname "$0")/.."
 d=$(mktemp -d "${TMPDIR:-/tmp}/fan-commission.XXXXXX")
 trap 'rm -rf "$d"' EXIT
 cxx=${CXX:-c++}
-"$cxx" -std=c++17 -Wall -Werror -Wextra tests/commissioning.cpp -o "$d/commission"
-"$d/commission"
+for name in commissioning charge_timing; do
+    "$cxx" -std=c++17 -Wall -Werror -Wextra "tests/$name.cpp" -o "$d/$name"
+    "$d/$name"
+done
 
 # The ESP32 Arduino build supplies the IDF target through sdkconfig.h.
 # Test a real preprocessor, not just the presence of an #error string.
@@ -27,8 +29,4 @@ done
 python3 tests/board_contract.py
 if [ "${1:-}" != "--logic-only" ]; then
     python3 tests/reports.py
-    for kit in fab case; do
-        shasum -a 256 -c "$kit/SHA256SUMS" > "$d/$kit" || { cat "$d/$kit"; exit 1; }
-        echo "Verified the $kit package against its release inputs."
-    done
 fi

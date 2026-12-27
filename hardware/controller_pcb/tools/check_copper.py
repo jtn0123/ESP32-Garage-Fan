@@ -15,6 +15,7 @@ import zipfile
 
 import gen_fab
 from gerbonara.excellon import ExcellonFile
+from gerbonara.graphic_objects import Flash
 from gerbonara.rs274x import GerberFile
 from gerbonara.utils import MM
 import layout as L
@@ -75,6 +76,34 @@ def netlist():
     }
 
 
+def check_bom(fitted):
+    by_code = collections.defaultdict(list)
+    for part in fitted:
+        by_code[part["lcsc"]].append(part)
+    with (FAB / "bom_jlcpcb.csv").open(newline="") as f:
+        reader = csv.DictReader(f)
+        require(
+            reader.fieldnames == ["Comment", "Designator", "Footprint", "LCSC Part #"],
+            "Wrong BOM columns",
+        )
+        for row in reader:
+            code = row["LCSC Part #"]
+            parts = by_code.pop(code, None)
+            require(parts and None not in row, f"Unexpected or duplicate BOM row {code}")
+            refs = row["Designator"].split(",")
+            require(
+                len(refs) == len(parts) and set(refs) == {p["ref"] for p in parts},
+                f"Wrong BOM references for {code}",
+            )
+            require(
+                {row["Footprint"]} == {p["fp"].split(":")[1] for p in parts},
+                f"Wrong BOM footprint for {code}",
+            )
+            labels = dict.fromkeys(p["value"] for p in parts)
+            require(row["Comment"] == " / ".join(labels), f"Wrong BOM value for {code}")
+    require(not by_code, f"Missing BOM codes {sorted(by_code)}")
+
+
 def check_order():
     names = {p.name for p in PLOTS.iterdir()}
     with zipfile.ZipFile(FAB / "fan_controller_gerbers.zip") as archive:
@@ -99,19 +128,24 @@ def check_order():
         {p["ref"] for p in hand} == {"C20", "C21", "J4", "J5", "J6", "J7"},
         "Hand assembly list changed",
     )
-    with (FAB / "bom_jlcpcb.csv").open() as f:
-        bom = [
-            (ref, row["LCSC Part #"])
-            for row in csv.DictReader(f)
-            for ref in row["Designator"].split(",")
-        ]
-    with (FAB / "cpl_jlcpcb.csv").open() as f:
-        pos = list(csv.DictReader(f))
+    check_bom(fitted)
+    with (FAB / "cpl_jlcpcb.csv").open(newline="") as f:
+        reader = csv.DictReader(f)
+        require(
+            reader.fieldnames == ["Designator", "Mid X", "Mid Y", "Layer", "Rotation"],
+            "Wrong CPL columns",
+        )
+        pos = list(reader)
+    require(len(fitted) == len(pos) == len(parts), "BOM or placement count mismatch")
     require(
-        len(bom) == len(pos) == len(parts) and dict(bom) == parts, "BOM or placement count mismatch"
-    )
-    require(
-        {p["Designator"] for p in pos} == set(parts) and all(p["Layer"] == "Top" for p in pos),
+        {p["Designator"] for p in pos} == set(parts)
+        and all(
+            None not in p
+            and p["Layer"] == "Top"
+            and p["Mid X"].endswith("mm")
+            and p["Mid Y"].endswith("mm")
+            for p in pos
+        ),
         "CPL mismatch",
     )
     # Compare the independently placed board positions to the final CPL,
@@ -210,12 +244,50 @@ def check_outline(expected):
     )
 
 
+def match_apertures(suffix, pads, plotted):
+    """J2 has four pairs of coincident pins. Consume each flash exactly once."""
+    require(len(plotted) == len(pads), f"Wrong aperture count on {suffix}")
+    index = sh.STRtree(plotted)
+    used = set()
+    for ref, pin, outline in pads:
+        pad = Polygon(outline)
+        for i in index.query(pad.centroid):
+            # Both polygonizers approximate curves. Allow 1 µm along
+            # the contour and 0.1% area, including any internal voids.
+            if (
+                i not in used
+                and pad.hausdorff_distance(plotted[i]) < 0.001
+                and pad.symmetric_difference(plotted[i]).area < pad.area * 0.001
+            ):
+                used.add(i)
+                break
+        else:
+            raise ValueError(f"Wrong aperture on {suffix} at {ref}.{pin}")
+
+
+def check_apertures():
+    artwork = json.loads((BUILD / "apertures.json").read_text())
+    require(set(artwork) == {".gts", ".gbs", ".gtp", ".gbp"}, "Missing artwork layer")
+    layers = {}
+    for suffix, pads in artwork.items():
+        (path,) = PLOTS.glob("*" + suffix)
+        flashes = GerberFile.open(path).objects
+        plotted = []
+        for obj in flashes:
+            require(isinstance(obj, Flash), f"Unexpected drawing on {suffix}")
+            plotted.append(sh.union_all([shape(p) for p in obj.to_primitives(MM)]))
+        match_apertures(suffix, pads, plotted)
+        layers[suffix] = sh.union_all(plotted, grid_size=1e-6)
+    print("Verified front/back mask and paste:", {s: len(p) for s, p in artwork.items()})
+    return layers[".gts"], layers[".gtp"]
+
+
 def check_copper():
     pads = json.loads((BUILD / "pads.json").read_text())
     expected = netlist()
     pth, npth = extract("-PTH.drl"), extract("-NPTH.drl")
     check_drills(pth, npth)
-    mask, paste = layer(".gts"), layer(".gtp")
+    mask, paste = check_apertures()
     require(paste.difference(mask).area < 1e-5, "Paste outside mask")
     require(all(not h.intersects(paste) for h in pth), "Open drill in paste area")
     graph = nx.Graph()

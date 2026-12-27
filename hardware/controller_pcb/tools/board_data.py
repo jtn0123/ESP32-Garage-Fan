@@ -13,6 +13,26 @@ pads = []
 drills = []
 tracks = []
 refs = {}
+artwork = {
+    ".gts": pcbnew.F_Mask,
+    ".gbs": pcbnew.B_Mask,
+    ".gtp": pcbnew.F_Paste,
+    ".gbp": pcbnew.B_Paste,
+}
+apertures = {suffix: [] for suffix in artwork}
+
+
+def pad_outline(pad, layer):
+    """Export the pad polygon, including rotation, corner radii and chamfers."""
+    shape = pcbnew.SHAPE_POLY_SET()
+    pad.TransformShapeToPolySet(shape, layer, 0, 200, pcbnew.ERROR_INSIDE)
+    if shape.OutlineCount() != 1 or shape.HasHoles():
+        raise ValueError("Expected a single solid pad aperture")
+    contour = shape.COutline(0)
+    vertices = (contour.CPoint(i) for i in range(contour.PointCount()))
+    return [(point.x / 1e6, -point.y / 1e6) for point in vertices]
+
+
 for fp in board.GetFootprints():
     ref = fp.GetReference()
     part = parts[ref]
@@ -40,6 +60,10 @@ for fp in board.GetFootprints():
         "back_label": fp.Reference().GetLayer() == pcbnew.B_SilkS,
     }
     for pad in fp.Pads():
+        # Include unnumbered stencil windows and non-plated holes too.
+        for suffix, layer in artwork.items():
+            if pad.IsOnLayer(layer):
+                apertures[suffix].append((ref, pad.GetNumber(), pad_outline(pad, layer)))
         pos, size = pad.GetPosition(), pad.GetSize()
         drill = pad.GetDrillSize()
         if drill.x:
@@ -96,6 +120,12 @@ for t in board.GetTracks():
             "via" if via else t.GetLayerName(),
         ]
     )
-for name, data in (("pads", pads), ("drills", drills), ("tracks", tracks), ("footprints", refs)):
+for name, data in (
+    ("pads", pads),
+    ("drills", drills),
+    ("tracks", tracks),
+    ("footprints", refs),
+    ("apertures", apertures),
+):
     Path("build", name + ".json").write_text(json.dumps(data, sort_keys=True))
 print(f"Recorded {len(pads)} pads on {len(refs)} parts, {len(tracks)} tracks/vias")

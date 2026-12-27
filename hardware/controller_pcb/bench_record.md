@@ -40,8 +40,9 @@ individual can voltages. Use isolated differential measurements there.
 | Inactive-port voltage and reverse current | | | |
 
 - [ ] Both USB orientations, default-current rejection, 1.5 A and 3 A advertisements, downgrade, detach, data, recovery and suspend tested. Capture inrush and check the actual resistor pulses and temperature.
-- [ ] Repeat with display and sensors. Check radio, refresh, SD writes, interrupted updates and bus recovery. Record power margin and any resets.
-- [ ] Low-cost print checked with all cables attached. Record base, material, standoff and screw measurements. Verify six free buttons, rods, pane, card access, sensor fasteners, cable tags, magnetic retention and Wi-Fi on steel.
+- [ ] Discharge both cans. [Attach insulated leads](README.md#access-with-the-display-fitted) to TP4, TP5 and TP9 before fitting the Wing. Check wire clearance at the standoff, probe isolation and access to TP12, TP1 and TP3 with the Wing installed.
+- [ ] Repeat with display and sensors. Check refresh, SD writes, interrupted updates and bus recovery. Record power margin and any resets.
+- [ ] Low-cost print checked with all cables attached. Record base, material, standoff and screw measurements. Verify six free buttons, rods, pane, card access, sensor fasteners, cable tags, flush magnets and retention.
 
 ## Before connecting a fan
 
@@ -57,6 +58,13 @@ captured interruption and test all PWM phases.
 | New arm edge, permitted PWM and OFF | | | | |
 
 - [ ] TP5 stays low until deliberate arming. TP9 stays high after detected loss until a new arm edge. No retained command starts the fan. Test the real fan under supervision only after these checks pass.
+- [ ] Disconnect and discharge. Remove temporary leads before fitting the enclosure. Repeat radio tests at fixed range and orientation, through refresh and supervised fan startup. Test retention with cables at each depth. Record the chosen installation.
+
+| Battery-free assembly | Throughput and signal | Disconnects and recovery | Retention |
+| --- | --- | --- | --- |
+| Off steel | | | |
+| Standard back on steel | | | |
+| Empty deep back on steel, 12 mm rear screws | | | |
 
 ## Optional deep assembly
 
@@ -65,9 +73,10 @@ Keep the first board battery-free. Use an **inert block** for fit and a
 disconnected until the specific pack, protection and thermal limits have
 been qualified.
 
-- [ ] Record base, complete pack envelope and clearances on the fit sheet. Check the probe insulation, shunt, shield, wire bends and strain relief.
+- [ ] Record base, complete pack envelope and clearances on the fit sheet. Check the cable-end exit, fold back to J6, independent J7 bundle, probe insulation, shunt, shield and strain relief. Keep the simulator disconnect outside the fixture.
 - [ ] Record TP14, IN, TP13, TP11 and simulator current on startup, inhibit, open U9 input, power transfer, loss of 3V3 and shutdown. Confirm there is no uncontrolled charge current.
 - [ ] Record both probe curves, cold and hot trips, disconnection faults and polarity. Verify current limit, voltage cutoff, timer, watchdog, stalled bus, lost settings and single-use permission through reset.
+- [ ] Capture GPIO16, TP14, I²C and actual simulator current together. At 4.00 V verify that GPIO16 falls before the next transfer. Force a stall at each read, verify the remaining timeout and test independent watchdog inhibition with the processor stopped.
 
 **Open issues, trace locations and retest results**
 
