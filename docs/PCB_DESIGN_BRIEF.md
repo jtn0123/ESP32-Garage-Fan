@@ -1,410 +1,400 @@
-# Custom garage fan controller PCB
+# Garage fan controller • Rev C engineering brief
 
-One custom board replaces the Feather, the BSS138 level shifter and the loose
-wiring. It carries a soldered ESP32 module, takes all its power from the fan
-cable, reuses the existing display and sensors, and fits a compact 3D-printed
-case.
+**Unbuilt ESP32-S3 prototype.** The first board is battery-free. Leave J6
+and J7 empty. The optional battery assembly needs a separate qualification
+on a current-limited fixture. The controller and analyzer builds in this
+repository both target the Feather ESP32-S2. Neither has been qualified
+for the S3.
 
-**Status (2026-12-25): rev B is designed, routed and rule-checked. It has not
-been ordered or built, and the firmware has not been ported to it.** Rev B adds
-an optional battery and raises the current limit; rev A was never built. The
-KiCad project, the order files and the printed case (never printed) are in [hardware/controller_pcb](../hardware/controller_pcb/README.md).
+Use the [build guide](../hardware/controller_pcb/README.md) for ordering,
+the fit sheet, power-up, discharge and assembly. Use this document to
+review the circuit, write the board port and decide when to proceed.
+The [schematic](../hardware/controller_pcb/fab/schematic.pdf) and
+[net assignments](../hardware/controller_pcb/tools/design.py) cover this
+revision. Do not mix the earlier Rev A or B parts, procedures and case files
+with Rev C.
 
-## Requirements
+## Requirements and field evidence
 
-- Power comes from the fan cable. A battery is an optional backup: the board
-  works without one, and one can be added later without a new board (decided
-  2026-12-25; the November decision was no battery).
-- A fitted battery must not be overcharged or held at full. The firmware must
-  be able to set the charge rate, stop charging and turn it off.
-- The display sits above the main PCB on standoffs, behind the case's front
-  opening.
-- Reuse the existing sensors.
-- An Auto/Manual button, plus more if they are cheap.
-- Reasonably compact, in a new printed case.
-- One working unit, made and assembled by JLCPCB in whatever quantity is
-  economical.
+Run from the fan's cable, with optional short-term backup. Retain the
+2.13-inch e-paper display, card, SHT41 and SGP41. Add an onboard pressure
+sensor, four controls, two status lights and a compact printed enclosure.
+Provide local firmware recovery. A fitted pack needs controlled charging
+with a lower stop voltage, fault shutdown and no automatic top-off.
+Start with one working device and an economical assembled panel.
 
-## Decisions taken on 2026-11-17
+The [existing Feather](HARDWARE.md) boot-looped on fan power alone. With a
+battery it ran Wi-Fi and the reported state of charge rose from 29% to 54%
+over a day. Those observations suggest a transient current problem. They
+do not establish a continuous current rating. In the August 2026 incident,
+a battery-backed controller could already be sending a command when fan
+power returned. Charging coincided with about 200 mA from the fan. Neither
+observation proves causation. Measure the actual rail and protocol before
+ordering, then repeat on the assembled hardware. Treat 200 mA as an observed
+condition to investigate, never a guaranteed budget.
 
-| Question | Decision | Consequence |
+Rev C separates three decisions. J1 power must be good for the fan gate.
+J2 must see an adequate Type-C advertisement to supply the reservoir.
+The charger needs an independent, supervised authorization even when
+the reservoir and MCU are up. Any one of these can be unavailable while
+the others are working.
+
+## Fan and USB connections
+
+**Never plug the powered fan cable into a computer.** J1 uses a USB-A
+connector for the proprietary fan link. Pin 1 supplies power to the
+controller. Pin 2 idles high through R18. Pin 3 receives the fan command
+through R17 (470 Ω). Pin 4 and the shell are ground. U8 clamps the lines at
+the fan connector. D1 isolates the fan branch. R1 bleeds its filtered rail.
+Check leakage and shutdown at the highest allowed ambient.
+
+U5 is a [SN74LV1T08](https://www.ti.com/lit/ds/symlink/sn74lv1t08.pdf).
+R40 and R16 hold both inputs low during reset. The command is high only
+when **both** the latched enable and GPIO17 PWM are high. U5 takes its supply
+from the fan side of D1, after the 1 Ω R38. Its operating range extends
+down to 1.6 V. The fan's acceptable logic levels are still unknown.
+Qualify 4.75–5.25 V at J1 and require 4.50–5.25 V at TP4 under load before
+arming. Scope D+ at the cable. Check the fan input thresholds, loading,
+off level, edge quality and the actual speed table. Verify the unpowered
+fan connector remains cold on USB or backup power.
+
+U13 monitors raw J1 power through the dedicated 0.1% R47/R48 divider.
+Its falling output clears U14 asynchronously. The calculated trip interval
+is 4.420–4.693 V, including reference, comparator and divider allowances.
+R49 limits current when the open-drain comparator overrides a high GPIO7.
+R50 and R51 pull both control lines low at reset. U14 is a
+[74LVC1G74DC](https://assets.nexperia.com/documents/data-sheet/74LVC1G74.pdf)
+powered from 3V3. D and /SD are held high. A falling J1 voltage or a low
+GPIO7 forces Q low. Restoring voltage or raising GPIO7 releases reset and
+**cannot alone set Q**. The next rising edge on GPIO6 sets Q only with
+reset released. U14's complementary output feeds GPIO18 and TP9 through
+1 kΩ R52. Keep GPIO18 input-only with a pull-up. Its power-on glitch
+is isolated from the gate. Scope the minimum detectable pulse width and
+the actual thresholds, including residual cable voltage and hot leakage.
+
+The [field polarity test](HARDWARE.md#the-polarity-gotcha-read-before-changing-the-duty-table)
+established steady **LOW for off** and steady HIGH for full speed. The
+[stock controller captures](fan_protocol/PROTOCOL.md) give a period near
+9.934 ms and opposite idle polarity. Preserve the deployed HIGH duty table
+as the starting point. Prove the new interface on a fixture before attaching
+a fan. A GPIO readback cannot verify U5, R17 or the actual cable level.
+
+J2 provides service data and a second power option.
+
+- U10 is a [FUSB303B](https://www.onsemi.com/pdf/datasheet/fusb303b-d.pdf).
+  PORT is sampled low through 909 kΩ, EN_N is low and ADDR floats. In
+  standalone sink mode it supplies the CC terminations. Either orientation
+  works with the symmetric CC inputs. OUT1 is pulled high for unattached or
+  default-current operation. It sinks for 1.5 A and 3 A advertisements.
+- The **active-low** [TPS22917L](https://www.ti.com/lit/ds/symlink/tps22917.pdf)
+  at U11 is controlled by OUT1. CT has 1 nF to VIN. QOD stays open.
+  R39 is 2.2 Ω, C26 and C30 total 4.8 µF nominal and R35 bleeds the local
+  rail. D2 feeds VIN_OR. The controller can use data with its own power
+  even when this path is off. A default-current source alone cannot power
+  a cold start. Test source downgrades, dead-battery attach and detach,
+  current and wake/suspend behavior. No higher-voltage PD request is made.
+- U12 senses **connector VBUS** through R43/R44 (267 kΩ and 100 kΩ,
+  0.1%). Its 3V3-referenced output is high for valid VBUS. The threshold
+  model spans 4.420–4.693 V with comparator and divider allowances. Follow
+  the [Espressif self-powered device guidance](https://docs.espressif.com/projects/esp-usb/en/latest/esp32s3/usb_device.html).
+  Disable USB pull-up/attachment when VBUS is invalid. Verify the ROM
+  download path and the USB Serial/JTAG default state before relying on
+  software control. USB_VALID alone proves neither advertised current nor
+  actual flow through U11.
+- U7 clamps D+/D− independently of VBUS. R36/R37 are 22 Ω at the module.
+  The routes stay on F.Cu over In1 GND. Measured from each pair of contacts
+  through the resistors to U1, A-side D−/D+ are 48.990/49.139 mm, B-side
+  45.700/45.652 mm. Use the fab's stack calculation and eye or transfer
+  tests in both orientations. Verify ESD, return paths, leakage and actual
+  impedance. The [S3 hardware checklist](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html)
+  covers the chip-side connection.
+
+## Supplies and energy storage
+
+D1 and D2 OR the two branches into VIN_OR. C2 is local to U2. C1 is 22 µF
+with 1 Ω R34 in series to ground for damping. U2 is a
+[TPS2553](https://www.ti.com/lit/ds/symlink/tps2553.pdf) with 180 kΩ R2.
+Its predicted current window including resistor tolerance is
+127.69 / 149.94 / 175.99 mA (minimum / nominal / maximum). **This applies
+only to U2.** R1 alone adds about 5 mA at 5 V on the fan branch. The gate,
+bleeders, dividers, input capacitors and cable transients also draw current.
+A steady-state reading from a USB meter cannot resolve the peaks.
+
+The reservoir uses two measured 1 F, 3 V EDLCs in series with 47 kΩ
+balancers. C20 runs from V_RES to V_MID and C21 from V_MID to ground.
+Capacitance ratio must be ≤1.10 and measured DC ESR ≤0.40 Ω each. The
+nominal stack is 0.5 F. In the screening calculations the high can reaches
+2.820 V on a matched cold start and 2.722 V at steady state with 3 µA
+leakage imbalance and opposing 1% resistors. Check the actual leakage,
+aging, residual charge, heat and individual voltages. The 3 V part's
+rated temperature limit is 65 °C. Never replace it with a 2.7 V unit.
+Use the [individual discharge procedure](../hardware/controller_pcb/README.md#discharge-before-handling)
+for every service operation.
+
+**U9 is the only path from V_RES to V_SYS.** The old parallel D4 path has
+been removed. Do not bridge IN to SYS. With an open IN connection a
+separate feed into SYS could push current into the battery through the
+power path even with charging disabled. Test the open-input fault and all
+source transitions with a bidirectional battery simulator. Q1 provides
+reverse insertion protection only on a fully unpowered, discharged board.
+It cannot make hot connection or a reversed live plug acceptable.
+
+U4 ([TLV3011B](https://www.ti.com/lit/ds/symlink/tlv3011b.pdf)) and Q2
+qualify V_SYS for U3. R5/R6/R7/R8 give nominal enable near 3.84 V rising
+and 2.58 V falling. The charger and a protected pack can drop out first.
+Leave R6 at 620 kΩ. U3 ([TPS63020](https://www.ti.com/lit/ds/symlink/tps63020.pdf))
+targets 3.28 V with R9/R10. R33 discharges the 3V3 rail. Verify cold ramp,
+hot replug, slow collapse, battery-only cold start and EN reset under load.
+Below the rising threshold a partly discharged pack may carry a running
+board and still be unable to restart it by itself.
+
+## ESP32-S3 port
+
+U1 is the ESP32-S3-MINI-1-N4R2 (4 MB flash, 2 MB PSRAM). Keep the antenna
+end clear through all copper layers and free of nearby magnetic and metal
+fasteners. Choose the flash layout, recovery path and two update slots at
+the first wired flash. Use a separate target. The existing Feather code
+holds GPIO17 high as a spare, and the
+[compile-time guard](../firmware/arduino/src/feather_target.h) blocks that
+image and the analyzer replay on the S3.
+
+| Connection | GPIO | Initial state and notes |
 | --- | --- | --- |
-| Run the load test on the fan's 5 V? | Skip it | The power stage assumes a weak supply: a current limit and a supercapacitor reservoir, with one solder jumper to raise the limit (removed in rev B) |
-| Barometer | Add a chip to the board | BME280 on the I2C bus at address 0x77, as on the Feather |
-| Buttons | Four, in a row below the screen | AUTO/MAN, −, +, OFF |
-| Design tool | KiCad | Project generated by scripts, see the hardware folder |
+| Fan hold, clock, PWM | 7, 6, 17 | Low first, throughout reset and until qualified |
+| Arm feedback | 18 | TP9, pulled-up input. High means disarmed |
+| Charge request | 16 | Low inhibits charging, high requests it via Q3 |
+| Fan rail, reservoir, battery | 1, 2, 10 | ADC1, each divided by two. The battery divider is 1 MΩ per leg |
+| Pack temperature | 5 | ADC1 with R42 10 kΩ to 3V3 and C29 100 nF |
+| USB VBUS valid, D−, D+ | 4, 19, 20 | Active high sense, native device pair |
+| I²C SDA, SCL | 38, 39 | Set explicitly. R12/R13 are 4.7 kΩ |
+| SPI MOSI, SCK, MISO | 11, 12, 13 | J4 pins 12, 11 and 13 respectively |
+| Display DC, CS | 33, 34 | J5 pins 7, 8. Set CS high before SPI |
+| SRAM CS, SD CS | 48, 35 | J5 pins 9, 10. Both high before SPI |
+| Wing D11, D12 | 47, 21 | Reserved on J5 pins 6, 5. Leave high impedance |
+| AUTO/MAN, −, +, OFF | 36, 37, 40, 41 | Active low. Pull up, debounce, require release |
+| Fan LED red, green, blue | 42, 14, 15 | Common anode, drive low to light |
+| Air LED red, green | 9, 8 | Common anode. Blue disconnected |
+| SW5, SW6 | EN, 0 | Hardware RESET and BOOT |
+| UART0 TX, RX | 43, 44 | Test pads only |
 
-## Decisions taken on 2026-12-25 (rev B)
+J4 pin 1 is EN, pin 2 is 3V3 and pin 4 is ground. Keep all four factory
+bridges H (SD), I (SRAM), J (display select) and K (DC) on the
+[Wing](https://learn.adafruit.com/adafruit-2-13-eink-display-breakouts-and-featherwings/pinouts).
+Display busy and dedicated reset are unwired. Use bounded refresh times.
+J3 is ground, 3V3, SDA, SCL in order. Verify both existing sensor boards
+and U6 BME280 (0x77). Check the combined pull-ups, rise time on the actual
+cable, recovery from a stuck bus and operation with either sensor absent.
+Use SHT41 for room temperature. Heat inside the case biases U6.
 
-| Question | Decision | Consequence |
+### Run and recovery rules
+
+- Force GPIO16, GPIO7, GPIO6 and GPIO17 low before bus setup, networking, data
+  restoration or display work. On the new target remove the spare-pin
+  write. Configure LEDC at zero duty and hold it there for off. Check the
+  command at TP5 with an independent instrument before enabling the gate.
+  Stop and signal a fault on attach, write, feedback or watchdog failure.
+- The [fixture logic](../hardware/controller_pcb/commissioning/rev_c.h)
+  requires a good supply for at least three seconds, a released button and
+  a **new** press. A fault, OFF request, USB service session, stale sample,
+  missed service deadline or interrupted fan rail drops arm first, clears
+  the speed and requires a new qualification. Reject retained network
+  requests after restart. Never let e-paper or storage work delay OFF.
+- Before arming require TP9 high and the output off. Raise GPIO7, wait
+  50 µs, recheck, pulse GPIO6 high once for 10 µs, return it low and wait
+  another 50 µs. Require TP9 to have fallen and TP5 to remain low at zero
+  duty. Only now allow PWM. These are starting fixture timings. Check that
+  signal settling and setup/hold margins are adequate on the physical unit.
+- Monitor TP9 and the fan rail throughout operation. If either becomes
+  invalid, lower GPIO7 first, then GPIO6 and PWM. U13 can clear the gate
+  between samples even when the MCU is asleep. Verify by interrupting J1
+  while the S3 stays powered. Vary depth, length, load, duty and phase,
+  including a held-high GPIO7 and a stopped clock. TP9 must stay high
+  after a detected loss until a fresh arm sequence. Reject any repeated
+  command on power return. No comparator responds to arbitrarily short
+  dips. Establish the minimum captured outage on the assembled circuit.
+- Calibrate ADC gain, reference and loading. Check settled readings against
+  the pads across temperature. A charged C24 can imitate a battery. A
+  charged reservoir can imitate an external source. Require separate
+  confirmation of pack presence, source capability and fault history.
+- Bring up Wi-Fi only after the reservoir has margin under load. Start
+  evaluation near 4.2 V, at reduced CPU speed with radio power saving.
+  Measure actual available power. Pause writes and updates if power falls
+  outside the proven window. Avoid simultaneous flash, SD and display
+  peaks. Prove recovery from power loss in each operation.
+- Use the FAN light for commanded state and faults. No tachometer confirms
+  rotation. Use the AIR light for the existing air-quality bands and leave
+  it dark while warming up or missing. Confirm dimming, immediate button
+  feedback and consistency with local, web and MQTT commands. Report
+  measured battery voltage and presence separately. There is no fuel gauge.
+
+## Optional pack commissioning
+
+The [BQ25186](https://www.ti.com/lit/ds/symlink/bq25186.pdf) at 0x6A is
+always fitted. Start with no cell. A later build can use a protected
+single-cell 4.2 V Li-ion pack only after its supplier limits, protection,
+polarity, thermal response, insulation and mechanical envelope have been
+established. Do fault tests with a battery simulator and independent
+current measurements. A 4.00 V target leaves voltage headroom. It cannot
+replace independent pack protection or a verified charger shutdown.
+
+**The hardware inhibit is active without 3V3.** R41 holds the gate of Q3
+low. R26 from V_RES and R46 to ground bias CHG_OFF high when IN is
+available. GPIO16 high turns Q3 on and pulls /CE low. Stopping means
+**GPIO16 low first**. Never wait for I²C recovery to assert the inhibit.
+Scope TP14, IN, SYS, VBAT and actual pack current. A disabled charger can
+still draw from the pack to supplement a weak source.
+
+### Two independent temperature readings
+
+Use two [Vishay NTCLE203E3103FB0](https://www.vishay.com/docs/29048/ntcle203.pdf)
+10 kΩ ±1%, B3977 ±0.75% probes, both in thermal contact with the insulated
+pack surface. J7.1 goes to TS/MR, J7.2 is common ground, J7.3 goes to GPIO5.
+Fit 120 kΩ ±1% across **only the TS probe** in the insulated harness.
+Apply strain relief and allow for adhesive and insulation. Leave the
+independent ADC probe unshunted. Check its ratiometric conversion using
+the measured 3V3 and R42. Reject disconnected, shorted, detached,
+unsettled or inconsistent readings.
+
+The [calculation](../hardware/controller_pcb/tests/board_contract.py)
+uses both a simple beta fit and a
+[3977 K material curve](https://www.vishay.com/docs/29049/ntcle100.pdf).
+For 36.5–39.5 µA TS bias and the configured limits, the approximate trip
+envelopes are 1.7–7.4 °C cold and 38.2–44.1 °C hot. These are sensitivity
+estimates. Verify the completed TS branch exceeds 23.56 kΩ at 0 °C and
+is below 4.43 kΩ at 45 °C, including measurement uncertainty. Check the
+actual entry and recovery temperatures, lag and cell-to-probe gradients.
+The independent software window is **15–35 °C**. Narrow it if required
+by the selected cell. Prove the hardware inhibits current even with a
+stalled MCU. Never infer pack temperature from the room or controller.
+
+### Charger transaction order
+
+These hex bytes implement the attended
+[commissioning state machine](../hardware/controller_pcb/commissioning/rev_c.h).
+The host test supplies the clock, bus, independent supervision and simulated
+measurements. It cannot operate hardware. A board adapter must supply
+bounded I²C transactions, calibrated sampling, a persistent single-use
+operator permit and an independently tested watchdog that forces GPIO16
+low within one second.
+
+1. At every boot, including the empty board, drive GPIO16 low and make
+   **0x0A ← 0x40** the first charger write. TI's SYS_REG heading gives a
+   reset value of 0x42 while the bit table shows bit 1 clear. Capture the
+   actual power-on state on an isolated fixture. Account for a possible
+   plug-in reset before software can reach U9.
+2. Preserve STAT1 (0x01), FLAG0 (0x02) and STAT0 (0x00) in that order.
+   Some bits clear on read. Latch a safety timer fault even if a later read
+   is clean. On the empty board expect an open TS and no usable battery.
+   Reject an active fault, a failed transaction or inconsistent state. A
+   report of constant-current or constant-voltage charging while /CE is
+   high is a fault, including after CHG_DIS is cleared in step 5.
+3. Keep /CE high. Stage the following bytes and read every setting back.
+   Reject mismatches. Never automatically rewrite a lost limit while
+   charging.
+
+| Register | Hex value | Intent |
 | --- | --- | --- |
-| Battery | Optional, about 700 mAh | Socket J6 is hand-soldered on the underside only if wanted; a deeper case base makes room |
-| Charger | BQ25186 on the I2C bus | Rate, stop voltage and on/off are firmware settings; at the stop voltage it disconnects the battery instead of floating it |
-| Save power to spare the supply? | No | The limit goes from 130 to 150 mA instead; jumper JP1 is gone |
-| Start-up comparator | TLV3011B and a transistor | JLCPCB was down to 2 of the TLV3012B |
+| 0x0A SYS_REG | 40 | First write. SYS 4.5 V, normal path, VDPPM active, plug watchdog disarmed |
+| 0x04 ICHG_CTRL | A0 | 50 mA configured with charging disabled |
+| 0x09 SHIP_RST | 00 | No push-button or long-press action on the probe |
+| 0x03 VBAT_CTRL | 32 | 4.00 V target |
+| 0x05 CHARGECTRL0 | 20 | 10% termination, tracking VINDPM, thermal regulation on |
+| 0x06 CHARGECTRL1 | 56 | 1 A battery overcurrent setting and 3.0 V falling UVLO. Confirm both against protection limits |
+| 0x08 TMR_ILIM | 4D | 500 mA charger input limit. U2 still limits the upstream source |
+| 0x0B TS_CONTROL | E0 | Nominal 5 °C cold and 45 °C hot, cool and warm behavior enabled |
+| 0x07 IC_CTRL | AB | TS automatic, 3.0 V precharge boundary, 0.2 V recharge delta, 12 h timer with no doubling, register-reset watchdog disabled |
 
-## What the existing build told us
+4. Require explicit pack approval, confirmed external input and headroom,
+   stable rails, both probes valid, no service operation, supervision
+   proved, V_RES 4.40–5.25 V, settled VBAT ≥3.40 and <4.00 V, STAT0 VIN
+   good, TS normal, no limit loop or fault and fresh measurements. Reject
+   samples older than 250 ms. Consume the independent authorization once
+   before enabling. A reset must not restore it.
+5. Only then write **0x04 ← 0x20**, which clears CHG_DIS. Verify settings,
+   status and sample freshness again. Set GPIO16 high **last**. Check
+   periodically with a maximum service gap of 500 ms. The watchdog is
+   mandatory because a charger reset may restore a 4.2 V target.
+6. On loss of any prerequisite, time limit, bus error, readback mismatch,
+   source loss or fault, drive GPIO16 low immediately, then attempt
+   0x04 ← 0xA0. Read it back even on a normal stop. Latch a fault on any
+   failed inhibit or mismatch. Stop at 4.00 V or CHG_STAT = 11, which
+   can also mean host-disabled. Above 4.05 V latch a fault. No
+   automatic rearm, trickle maintenance or retry. A 700 mAh refill at
+   50 mA would take at least 14 hours. A 12-hour timeout requires
+   investigation even if the pack is still low.
+7. On backup alone shed loads before 3.4 V, inhibit charging and writes
+   and verify the shutdown path independently. In SHIP_RST, 0x20 requests
+   shutdown and 0x40 requests ship mode. Confirm IN has actually fallen
+   below 1.09 V and measure SYS collapse and residual battery current
+   before relying on either. The reservoir can hold IN up. No autonomous
+   ship, shutdown or reboot policy is implemented here.
 
-Read from `docs/HARDWARE.md` and the firmware on 2026-11-13.
+## Evidence and physical acceptance
 
-**The fan's supply has enough energy but not enough peak.** On the fan's 5 V
-alone the Feather boot-loops, yet with the battery attached the same supply
-ran the board with Wi-Fi awake and raised the battery from 29 % to 54 % in a
-day. A supply that covers the average and collapses at boot is short on peak
-current, which a reservoir covers. This is an inference: the load test that
-would have confirmed it was skipped.
+The [release process](../hardware/controller_pcb/README.md#regenerating-and-verifying)
+checks exported copper, hole sizes and positions, solder mask, paste, assembly
+locations and electrical connectivity. The Rev C order contains 113 placements
+across 46 catalogue numbers. An independent comparison with the
+[EasyEDA component library](https://easyeda.com/) covered 409 pad centres
+on 112 placements, including all eight U14 pads. The largest centre
+difference was 0.234 mm at U6. Check the full land overlap and orientation
+on the assembler proof. Review the duplicate connector grounds, stacked
+USB contacts and switch terminal groups by function. L1 has no usable
+library pad set in that comparison. Verify the 2.70 mm spacing against
+the [Cenker drawing](https://datasheet.lcsc.com/datasheet/pdf/aef54652dd45bb3b7212064007ae4354.pdf?productCode=C5120871#page=2).
 
-**A controller that outlives the fan's power is the one sequence the original
-wall controller could never produce.** The 2026-08-20 cycling episode began
-when the fan's plug was switched back on while the battery-backed Feather was
-already driving a duty into the unpowered fan. The BSS138 shifter also let
-the 3.3 V side leak into an unpowered fan's signal pin. A board powered only
-by the fan boots after the fan, as the wall controller did. The cost: the
-controller, its web console and climate logging are off whenever the fan's
-plug is off. Fitting a battery removes that cost and brings the risk back, so
-the firmware has to handle it (see "Firmware work").
+The release checks on the saved route found no ERC or DRC violations,
+unconnected pads, footprint errors or excluded checks. The plotted order
+has 116 nets, 441 logical pins, 301 plated holes or slots and eight
+non-plated holes. Minimum measured spacings are 0.150 mm between mask
+openings, 0.150 mm between paste apertures and 0.301 mm from copper to
+the nominal outline. Confirm the edge process and tolerances on the panel.
 
-**The fan has carried the controller at every speed.** The Feather's battery
-history shows it running from the fan's 5 V for months at about 110 mA, and
-about 150 mA in total caused no trouble. During the August cycling the battery
-was recharging hard and the fan was supplying about 200 mA. That is a
-coincidence in time, not a proven cause, but it is why the limiter stays well
-under 200 mA and the planned charge rate is low.
+All ten print meshes passed the solid checks. The eight PA12 meshes
+also passed a sampled thin-wall check. The reimported standard assembly
+contained 284 solids and each deep assembly contained 291, including the
+inert gauge and probe envelopes. All matched their tested positions and
+dimensions. The [fit sheet](../hardware/controller_pcb/fab/fit_check.pdf)
+is the next check on the **actual** display, screw threads, plugs and prints.
 
-## The working rig and this board, side by side
+The [ngspice study](../hardware/controller_pcb/tests/power.py) screens 486
+insertions, 972 brief fault cases and 243 delayed USB enables at 4.75,
+5.00 and 5.25 V. It also covers 36 service discharges. The largest
+predicted U2 input was 4.96 V. At the connectors,
+the models reached 6.00 V on a J1 fault and 5.74 V on J2 insertion. Ideal
+source insertion peaks were 4.09 A for J1 and 2.20 A for J2, ahead of the
+current limiter. The corresponding R38 and R39 peak powers reached 16.77
+and 10.64 W, with up to 267 and 64 µJ respectively over the 155 µs
+insertion windows. R34 peaked at 12.47 W during a fault and absorbed up
+to 99 µJ during insertion. The longest USB switch ramp test deposited up
+to 515 µJ in R39 over 7 ms, with peak power below 0.21 W.
 
-The rig (Feather, shifter, battery) runs the fan every day, so what it has in common with
-the board is proven. `docs/HARDWARE.md` has its wiring. (`PROTOCOL.md` says off is HIGH.
-That is the original wall controller; on the rig the fan follows the HIGH part, so off is
-LOW. See "The polarity gotcha" in `HARDWARE.md`.)
+Use the specified [CRCW-HP e3 parts](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=5).
+For a conservative screen, compare each peak as if sustained for the
+whole interval. The test limits of 20 W for 155 µs and 1 W for 7 ms
+are below the continuous pulse curves for both sizes. Check pulse voltage,
+repetition, average power, film temperature and source foldback on the
+assembled board. The full 0.75 W rating of the 1206 size depends on a
+thermal resistance of at most 110 K/W. Verify the pad and heat paths with
+the assembler before relying on that rating.
 
-| | Rig in use | This board | Proven? |
-| --- | --- | --- | --- |
-| Fan signal | 3.3 V pin → BSS138 shifter → the fan's 5 V level | 3.3 V pin → U5 → the fan's 5 V level | Same polarity (LOW is off), timing and voltage. New: U5 drives the line through 470 Ω both ways. The rig pulls it HIGH through 10 kΩ and LOW through about 40 Ω |
-| Power | The fan's 5 V, through the Feather's charger | The fan's 5 V, through a 150 mA limit and a reservoir | The supply is proven with a battery. **Running without a battery is new** |
-| Signal while the controller restarts | Floats HIGH, which is full speed | Held LOW, which is off | New, and better |
-| Display and sensors | FeatherWing, SHT41, SGP41 | The same ones | Yes, at the same pins on the wing |
-| Processor | ESP32-S2 | ESP32-S3 | New: the firmware needs a port |
+The simulation uses cable R/L, capacitance ranges and a linearized switch
+ramp. It omits source control loops, bounce, real switching dynamics, ESD
+and thermal behavior. On the old single-resistor discharge, 12 of 18
+cases reversed a can before the stack reached 0.50 V. Individual bleeds
+gave zero reversals in the 18 corresponding cases to 0.10 V per can.
 
-## The board as built
+Proceed only after recording the following results on the intended parts.
 
-69 × 61.5 mm, four layers. All parts are on top except the optional battery
-socket. 107 parts on the schematic, test pads and holes included; the factory fits 85, four are soldered by
-hand, and the battery socket is a fifth if wanted.
-
-### Processor
-
-ESP32-S3-MINI-1-N4R2 (4 MB flash, 2 MB PSRAM, JLCPCB C3013941). The brief
-originally named the ESP32-S2-MINI-2-N4R2, the Feather's own chip family, so
-the existing firmware image would run unchanged. JLCPCB had none in stock, so
-the board uses the S3 module they do stock. **The firmware therefore needs a
-port before it runs on this board** (below).
-
-| Function | GPIO | Notes |
-| --- | --- | --- |
-| Fan PWM | 17 | Pulled LOW on the board, so the fan is off through reset and boot. Not GPIO 18, as on the Feather: this chip drives that pin HIGH for about 60 µs as it powers up |
-| Fan 5 V sense | 1 | Half the fan's 5 V, through a divider |
-| Reservoir sense | 2 | Half the reservoir voltage, through a divider |
-| Battery sense | 10 | Half the battery voltage, through a divider |
-| Charging off | 16 | Pulled HIGH on the board, which means no charging; drive LOW to allow it |
-| SPI SCK / MOSI / MISO | 12 / 11 / 13 | Display, microSD, SRAM |
-| Display CS / DC | 34 / 33 | Busy and reset are not wired, as today |
-| SRAM CS / microSD CS | 48 / 35 | |
-| Wing spare pins D11 / D12 | 47 / 21 | |
-| I2C SDA / SCL | 38 / 39 | Sensor cable, the on-board barometer (0x77) and the charger (0x6A) |
-| Buttons AUTO/MAN, −, +, OFF | 36 / 37 / 40 / 41 | To ground; use the internal pull-ups |
-| Fan light (`STATUS_*`), red / green / blue | 42 / 14 / 15 | Drive LOW to light, so both lights are dark until the firmware runs |
-| Air quality light, red / green | 9 / 8 | The same; red and green together make amber |
-| USB D− / D+ | 19 / 20 | Service USB-C |
-| BOOT button | 0 | |
-| Spare | 18 | Test pad |
-
-### Fan port
-
-- USB-A socket, silkscreened "FAN ONLY / NOT USB". The fan sources 5 V on the
-  power pin and takes PWM on D+. D− is pulled up to the fan's 5 V, as measured
-  on the original controller.
-- The level shifter is replaced by a single buffer (SN74AHCT1G125) powered
-  from the fan's own 5 V. With the fan unpowered the buffer has no supply, so
-  the controller cannot push current into the fan. A 470 Ω series resistor
-  and an ESD protector sit at the socket.
-- The buffer drives the line both ways, where the old rig only pulled it up
-  through 10 kΩ. The fan should accept the stiffer signal, and that is to be
-  confirmed on the live fan with `/api/raw`.
-
-### Power
-
-Fan 5 V → Schottky diode → current limit → supercapacitor reservoir →
-charger's power path → buck-boost converter → 3.3 V. The service USB-C feeds the same point through
-its own diode, so the two 5 V supplies never meet. R1 (1 kΩ) and R35 (390 Ω) drain the input
-that is not in use, so that a leaking diode cannot make an empty socket look live. A USB-C
-port may refuse to switch on if it finds 0.8 V or more there. R35 has more to drain: the
-module pulls USB D+ up to 3.3 V through 2.2 kΩ, and U7 passes that on to the power pin. With the
-1 kΩ first drawn, the empty socket sat at 0.8 to 1.0 V by simulation; with 390 Ω, about 0.4 to 0.5 V.
-
-- **Current limit** (TPS2553): 150 mA nominal, 129–174 mA across tolerance.
-  The board, the reservoir and the battery together can never draw more than
-  that from the fan.
-- **Reservoir**: two 3.0 V supercapacitors in series with balancing resistors,
-  hand-soldered, lying flat on the board. 1 F each gives 0.5 F. On USB-C the pair
-  holds up to 5.0 V, split by how equal the two are, and the resistors take
-  hours to even that out, so a 2.7 V part could go slightly over its rating.
-- **Start-up hysteresis** (TLV3011B comparator driving transistor Q2): the
-  converter is switched on only once its supply reaches 3.84 V and held on
-  until it falls to 2.58 V. While the comparator is waking up its output
-  floats, which leaves Q2 and the converter off.
-  The ESP32 starts once, from a full reservoir, and not on a rising rail. That
-  is what removes the boot loop. Expect about 13 seconds from plug-in to boot.
-  C8 (22 nF) averages that supply over about 7 ms. With the 1 nF drawn first, the dip of a
-  single Wi-Fi burst could switch the board off with up to 3.7 V still in the reservoir,
-  and a fan plug switched back on at that moment could restart it before the 3.3 V had
-  emptied. In simulation 22 nF removes that, with
-  supercapacitors of the resistance the README asks for, and rides through a few tenths of a second
-  to a second longer.
-- **Converter** (TPS63020 buck-boost): holds 3.3 V while the reservoir is
-  anywhere between 5 V and about 2.8 V. (The 2.58 V switch-off is measured after
-  D4, which costs up to 0.3 V.)
-- **Rail bleed** (R33, 4.7 kΩ on the 3.3 V): empties the rail while the converter
-  is off. The module resets for certain only if its EN pin starts below about 0.8 V,
-  and without the bleed the two voltage dividers could hold the rail above that
-  through the module's pins while the reservoir fills. It costs 0.7 mA.
-- **Input capacitor** (C1, 22 µF) with a 1 Ω damping resistor (R34) in its ground leg.
-  Plugging in a live cable makes the cable's inductance ring with C1, and the limiter is
-  rated for 7 V at most. By simulation the peak without R34 reaches 7.1 V with 1 m of
-  heavy cable and 7.6 V with 2 m; with it, 5.3 to 6.4 V, depending on what is assumed
-  about the cable. It carries no supply current, so it
-  costs no voltage. C2 (4.7 µF) sits directly on the input for the opposite case: a short on
-  the limiter's output while USB-C is plugged in. The limiter trips, the cable's inductance
-  has nowhere else to put its current, and with the 100 nF first drawn the input could pass
-  9 V. With 4.7 µF it stays near 5.6 V in a typical case and reaches about 7.1 V in the very worst.
-- The firmware can read the fan's 5 V and the reservoir voltage.
-
-The board should draw about 0.4 W, near 90 mA from the fan. That is an
-estimate. It leaves roughly 40–80 mA to refill the reservoir and charge a
-battery. **This margin is the design's largest unproven number.** Wi-Fi transmit alone
-peaks near 340 mA at 3.3 V. The reservoir covers bursts, but a load of about 0.5 W held
-for half a minute or so, such as an update over Wi-Fi, is more than a limiter at the
-bottom of its tolerance (129 mA) passes. Without a battery there is also D4's 0.3 V to
-pay for, unless the firmware turns the charger's input regulation off (see
-"Firmware work"). If the limit ever proves too low, a board without a battery restarts
-in a loop with the fan line held LOW, which is fan off.
-
-A simulation of the whole path with every part's tolerance varied at random (2026-12-26;
-the fan holding 4.75 V or more, loads estimated) puts numbers on it, as averages at 3.3 V:
-
-| Case | Result |
+| Stage | Required evidence |
 | --- | --- |
-| Start-up | Always reaches the switch-on point, in 9 to 19 seconds |
-| Load it can hold for ever | 135 mA with the worst parts, about 170 mA with typical ones |
-| 200 mA held, as in an update at full Wi-Fi power | Usually restarts, after 13 seconds or so |
-| 180 mA for 6 s straight after switch-on | 26 % of boards restart; 0.3 % if Wi-Fi waits for a full reservoir |
-| Fan's 5 V pulled at 110 mA, no battery | Runs on for about 5 seconds |
+| Before order | Measured Wing stack, no interference or bow, contact engagement and free SD travel. Loaded fan rail and real plug verified. Assembler approves stack, routed panel, stencil, part identities, rotations and exposed-pad inspection |
+| No pack, protected fixture | Cold and warm startup, short and open faults, independent rail readings, no dead-port backfeed and source-current measurements. Check C20 and C21 individually. Confirm no reboot loop through Wi-Fi transmit, refresh, SD writes and updates |
+| Service and radio | Both cable orientations and current advertisements, default-current rejection, data transfer, reconnect and recovery. Sensor bus faults and watchdog reset. Steel mounting, vents, light leakage, switch return, cable retention, USB and antenna performance |
+| Fan release | TP5 low on cold and warm reset, programming, stuck key, failed PWM, watchdog expiry, brownout and power return at all tested phases. Only explicit rearm allows drive. Confirm stop and all speeds with a supervised real fan last |
+| Simulator only | No charge on boot, bad polarity check, no pack, missing NTC, broken harness, denied permit, open U9 input, stuck I²C, register reset, stall, overtemperature, cold, source loss and 12 h timeout. Verify current, termination, no unintended restart, no bypass and shutdown current |
+| Protected cell | Exact supplier limits, protection circuit and probe calibration accepted. Inert fit and wire routing verified at maximum tolerances. Record thermal and electrical data on a supervised prototype before considering unattended operation |
 
-### Battery (optional)
-
-- **U9, BQ25186**, sits between the reservoir and the converter. With the fan
-  or USB-C present it runs the board and charges the battery from what is left
-  over. Without them it switches the converter to the battery.
-- **D4** feeds the converter straight from the reservoir, so a board with no
-  battery does not depend on how the charger treats an empty battery pin. With
-  a battery it also keeps the battery from draining into the supercapacitors.
-- **Q1** blocks a pack plugged in backwards while the board is unpowered. It
-  does not protect once the charger is driving the battery pin, so the firmware
-  must see a sensible battery voltage on GPIO 10 before it allows charging.
-- **TH1** on the charger's temperature pin stops charging near freezing and
-  when hot. It reads the board's temperature, not the pack's. Somewhere below
-  about −12 °C the chip may take the cold thermistor for a missing one, so in
-  deep cold the firmware must stop charging itself.
-- **R26** holds charging off until the firmware drives GPIO 16 low. It pulls up
-  to 3.3 V, so it has no hold while the converter is off. That matters only if the 3.3 V
-  is lost with a full reservoir, as with a shorted sensor cable: the charger may then run
-  at the last rate set. While the reservoir first fills, the converter is on long before
-  the charger has enough voltage to start.
-- The charger disconnects the battery at 3.0 V. The comparator then latches the
-  converter off, so a flat battery does not cause a restart loop. On battery
-  alone the board starts only above about 3.84 V.
-
-### Display, sensors, service port
-
-- The 2.13-inch tricolor e-ink FeatherWing plugs onto two rows of pins at the
-  Feather's spacing and stands on four M2.5 standoffs at its own mounting
-  holes. Hole and pin positions come from Adafruit's board file for product
-  4814.
-- JST-SH 4-pin (STEMMA QT) socket for the existing SHT41/SGP41 cable.
-- BME280 barometer on the board, in the bottom-right corner away from the
-  converter and the module.
-- USB-C for flashing and recovery, wired to the module's native USB, with BOOT
-  and RESET buttons.
-- The module's antenna ends level with the board's right edge, past the wing, over bare
-  board with no copper on any layer.
-- Eleven test pads: ground, 3.3 V, reservoir, converter enable, battery, fan
-  5 V, both fan signal lines, the serial port and the spare pin.
-
-### Controls
-
-| Button | Proposed behaviour |
-| --- | --- |
-| AUTO/MAN | Switch control mode; entering Manual keeps the current speed |
-| − | Select Manual and reduce speed by one, stopping at zero |
-| + | Select Manual and increase speed by one, stopping at twelve |
-| OFF | Select Manual and command speed zero |
-
-OFF is a software command, not a power disconnect. The behaviours are still a
-proposal: nothing in the firmware reads the buttons yet.
-
-## Firmware work this board needs
-
-None of it is started.
-
-- A PlatformIO environment for the ESP32-S3 module with the GPIO numbers
-  above. The current environments target the Feather ESP32-S2.
-  - **Set `FAN_SPARE_PIN` as well as `FAN_PWM_PIN`, or better, drop it.** The firmware
-    holds the spare pin HIGH from start-up, and its default is GPIO 17: the fan's signal
-    on this board. Changing only the PWM pin would kick the fan to full speed for a moment
-    at every boot, and leave it there if attaching the PWM failed. R18 already pulls D− up
-    here.
-  - Today's firmware compiles for the S3 with only pin and board settings changed
-    (2026-12-26, no warnings; never run). It takes 64 % of a 1.9 MB slot.
-  - Give `Wire.begin()` the pins (38, 39). Without them the S3 uses its own defaults,
-    which are not these pins.
-  - Choose the partition table at the first flash over USB, since an update over Wi-Fi
-    cannot change it. The image already fills 90 % of today's slot. Two slots of about
-    1.9 MB fit in the 4 MB, with room for a core dump.
-  - `/api/pinprobe` reads the processor's own pin, before U5 and R17, so it cannot see a
-    fault in either.
-- Stay inside the power budget (see "Power"), on every board without a battery:
-  - At boot, leave Wi-Fi off until GPIO 2 shows the reservoir at 4.2 V or more, or
-    has stopped rising. The board switches on at about 3.84 V, with little stored.
-  - Keep Wi-Fi power saving on, run the processor at 160 MHz or less, and lower the
-    transmit power if the signal allows. None of that is the default: `wifi_link.cpp`
-    turns power saving off, and the S3 starts at 240 MHz and 20 dBm.
-  - Stop flash and card writes when GPIO 1 shows the fan's 5 V gone and there is no
-    battery.
-  - During an update, pause whenever GPIO 2 falls below about 3.6 V and go on when it
-    has recovered. Do not refresh the display or write the card at the same time.
-- Button handling, kept consistent with the web controls and MQTT state, and
-  never delayed by an e-ink refresh. Ignore a button that is already down at boot, so that a
-  cap stuck in the case cannot walk the fan to full speed.
-- Hold the fan line off when the fan's power returns. With a battery the
-  controller is already running when the plug is switched on, which is how the
-  August cycling began. Watch the fan 5 V on GPIO 1 and call the fan present only above 3 V:
-  on USB-C or a battery a little current leaks back through D1 and leaves a false
-  reading on a dead input. While it is absent keep
-  the PWM off, and after it returns wait a few seconds before sending a speed.
-- A battery charger driver for the BQ25186 (I2C 0x6A):
-  - Allow charging only if GPIO 10 shows a real battery (about 2.5 to 4.3 V), and take
-    that reading only after charging has been off for at least 15 seconds. With no
-    battery fitted the charger's own output charges the capacitor on that pin and
-    reads like a full pack until it drains.
-  - Set before allowing it: 50 mA (`ICHG_CTRL` 0x4 = 0x20), stop at 4.00 V
-    (`VBAT_CTRL` 0x3 = 0x32), and long-press action "do nothing" (`SHIP_RST` 0x9 = 0x00). That pin
-    carries the thermistor here, and the default action, ship mode, would cut
-    the battery off if the board got to about 68 °C.
-  - Hold GPIO 16 high (no charging) when the SHT41 or the barometer reads below
-    about 5 °C, because the thermistor cannot be relied on in deep cold.
-  - **Do this one at every boot, battery or not:** turn the input-voltage
-    regulation off (`CHARGECTRL0` 0x5 = 0x2C). With it on and no battery, the board runs
-    through D4 and loses about 7 % of a small power budget. Its
-    default of 4.5 V is about where the reservoir sits, so left alone it can
-    keep charging from starting, or from ever finishing and disconnecting. The
-    TPS2553 already limits the input.
-  - Leave the system voltage (`SYS_REG`) at a fixed setting, not at "follow the
-    battery": a low pack would then hold the converter's supply below the 3.84 V it
-    needs to start.
-  - Write that setting (`SYS_REG` 0xA = 0x40) first of all, at every boot. The
-    datasheet contradicts itself on whether a "reset after 15 seconds of silence" is
-    armed by default, and 0x40 disarms it. Such a reset cannot restart this board,
-    because D4 goes on feeding it; it would only drain the reservoir for a second.
-    The datasheet's wording suggests once per plug-in, not every 15 seconds.
-    On the first board, read the register before writing it.
-  - `IC_CTRL` 0x7 = 0xAB: restart 0.2 V below the stop, 12-hour safety timer,
-    I2C watchdog off. The default 6 hours is too short for 50 mA into 700 mAh;
-    12 covers a top-up. Filling a flat pack takes a little
-    longer than that, so a timer stop means start again, not a fault. If the fan's 5 V is
-    only about 4.2 V the pack never reaches the stop voltage and the timer ends every charge.
-  - With its watchdog left on, the chip goes back to its defaults (10 mA,
-    4.20 V) after 160 seconds without I2C traffic. With it off, the settings
-    stay until the chip loses power. Read them back every minute and rewrite any
-    that changed. To stop charging, always drive GPIO 16 high; do not rely on a register alone.
-  - Before ever allowing charging, the charger must answer on the bus and, while GPIO 2 shows the
-    reservoir well above the battery, report its input as good (`VIN_PGOOD_STAT`). If it does not,
-    its input pin is not connected and D4 would charge the pack with nothing in control: show
-    "do not fit a battery". Never write `SYS_MODE` = 01, which has the same effect.
-  - GPIO 10 above 4.25 V is an alarm for the person (red light, MQTT), not only a reason to stop
-    charging: in that fault GPIO 16 changes nothing.
-  - To stop charging, set the register's `CHG_DIS` bit as well as GPIO 16, since one bad joint
-    can defeat either.
-  - On battery alone, below about 3.4 V, put the charger into shutdown or ship mode. Its own
-    3.0 V cut-off lets go again as the cell recovers, and the board's 0.02 mA then drains
-    the pack for good in about two months. The fan's 5 V wakes it.
-  - A pack under 2.5 V: say "replace the battery". Do not charge it.
-  - Settings in the web console: charging on/off, rate, stop voltage. Keep the
-    stop voltage at or below 4.20 V in code, and drive GPIO 16 high if GPIO 10 ever reads
-    more than 0.1 V above it. The chip itself accepts 4.65 V, which would harm the cell.
-- The two lights, dimmed with PWM (five channels; the fan uses one of the
-  chip's eight). Neither can show that the fan is really turning, because the
-  fan reports nothing back.
-  - Fan: green when the fan is told to run, blue in auto, amber for a
-    warning, red for a fault such as a lost sensor, and a quick blink for every
-    button press, long before the e-ink screen can change.
-  - Air quality: green good, amber poor, red bad, dark while the air sensor
-    warms up or is missing. Use the limits the firmware already acts on.
-  - Dimmer at night, and a web setting to turn them off.
-- Battery readout: there is no fuel gauge. Show the voltage from GPIO 10 and
-  "no battery" when there is none. A percentage would be a rough guess.
-- Do not show the barometer's own temperature as room temperature. It sits in a closed case
-  that is probably 4 to 5 °C warmer than the room.
-- Optional: report the fan 5 V and reservoir voltages.
-
-## Open items
-
-- Confirm the fan cable ends in a USB-A plug.
-- Measure the wing's holes, socket rows and seated height against the board
-  before ordering.
-- Confirm the fan accepts the buffer's signal, and what it does with the line
-  LOW at its own power-up. The fan's input circuit is unknown, and two meter readings on
-  today's rig say most of what matters ("Before you order" in the board's README). The rig
-  pulls the line LOW through about 40 Ω and HIGH through 10 kΩ; this board does both
-  through about 500 Ω. If the fan pulls the line up, LOW ends up higher here than on
-  the rig; if it loads the line, HIGH ends up higher.
-- On the first board, with the fan connected, check that holding RESET stops the fan and
-  keeps it stopped. LOW being off is proven on the rig, not yet on this driver.
-- If the fan's 5 V reads under 4.5 V, compare pad PWM at speed 12 with pad FAN 5V: U5 is
-  specified for 4.5 to 5.5 V. It is expected to work lower, but nothing guarantees it.
-- If a scope is at hand, measure the 5 V input's overshoot on the first board, at C2, when
-  a live USB-C cable and the fan's plug go in. Simulations say 5.3 to 6.4 V; U2's limit is 7 V.
-- With the scope there, watch the 3V3 and EN pads at the very first start, with the reservoir empty. The
-  3.3 V should rise once. If it stutters, 1 nF across R7 cures it by simulation. It is only
-  expected with worn supercapacitors.
-- On the first board, check that the 3V3 pad falls below 0.5 V while the reservoir
-  fills, and between a forced brown-out and the restart.
-- **Before ordering, measure the fan's 5 V under load** ("Before you order" in the
-  board's README). It decides whether the board needs its battery. By simulation, starting
-  without one takes 4.2 V with typical parts and up to 4.4 V with the worst ones.
-- Measure the board's real draw during boot, Wi-Fi association, display
-  refresh, microSD writes and OTA, and check it against the 150 mA limit.
-- With a battery: measure the reservoir under load. Charging to 4.00 V needs it
-  above about 4.3 V; if the fan's 5 V sags lower than that, lower the stop
-  voltage.
-- With a battery: confirm charging stops at the set voltage and stays stopped,
-  that the board rides through the fan's plug being pulled, and what the fan
-  does when the plug goes back in.
-- Where the unit mounts. It will be indoors, held to steel by magnets in the
-  back of the case (decided 2026-11-22). All three cables leave the bottom
-  edge. Check Wi-Fi signal once it is on the steel.
-- Print the case (drawn, checked against the board model, never printed) and
-  try the fit: the fan's plug in its opening, the buttons, the display in
-  its window.
-
-## References
-
-- [Order files, assembly notes and the printed case](../hardware/controller_pcb/README.md)
-- [Existing wiring and bench observations](HARDWARE.md)
-- [Original wall-controller captures and protocol](fan_protocol/PROTOCOL.md)
-- [Current PWM configuration](../firmware/arduino/src/config.h)
-- [Current fan output implementation](../firmware/arduino/src/fan/control.cpp)
-- [Current sensor implementation](../firmware/arduino/src/sensors/air.cpp)
-- [ESP32-S3-MINI-1 datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-mini-1_mini-1u_datasheet_en.pdf)
-- [Tricolor FeatherWing product reference](https://www.adafruit.com/product/4814)
-- [FeatherWing pinouts](https://learn.adafruit.com/adafruit-2-13-eink-display-breakouts-and-featherwings/pinouts)
-- [JLCPCB assembly capabilities](https://jlcpcb.com/capabilities/pcb-assembly-capabilities)
+A passing design check cannot establish a physical result in this table.
+Do not order the production panel, install a unit or connect a live pack on
+the strength of the CAD or simulations alone.

@@ -1,0 +1,288 @@
+"""Reconstruct connectivity from the plotted order files, including slots.
+
+The generated Gerbers have positive polarity, no arcs in filled regions and
+no X2 attributes. Refuse unsupported primitives instead of skipping geometry.
+Each logical pin is checked on every layer where its pad is present.
+"""
+
+import collections
+import csv
+import json
+import math
+from pathlib import Path
+import warnings
+import zipfile
+
+import gen_fab
+from gerbonara.excellon import ExcellonFile
+from gerbonara.rs274x import GerberFile
+from gerbonara.utils import MM
+import layout as L
+import networkx as nx
+from sexpr import find, first, parse
+import shapely as sh
+from shapely.geometry import LineString, Point, Polygon, box
+
+FAB = Path("fab")
+PLOTS = FAB / "gerbers"
+BUILD = Path("build")
+LAYERS = (".gtl", ".g1", ".g2", ".gbl")
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def shape(p):
+    require(p.polarity_dark, "Unexpected clear polarity")
+    kind = type(p).__name__
+    if kind == "Circle":
+        return Point(p.x, p.y).buffer(p.r, quad_segs=32)
+    if kind == "Line":
+        return LineString([(p.x1, p.y1), (p.x2, p.y2)]).buffer(p.width / 2, quad_segs=32)
+    if kind == "Rectangle":
+        require(abs(math.sin(2 * p.rotation)) < 1e-6, "Oblique rectangle")
+        w, h = p.w, p.h
+        if abs(math.sin(p.rotation)) > 0.9:
+            w, h = h, w
+        return box(p.x - w / 2, p.y - h / 2, p.x + w / 2, p.y + h / 2)
+    if kind == "ArcPoly":
+        require(not any(p.arc_centers), "Unexpected arcs in polygon")
+        poly = Polygon(p.outline)
+        return poly if poly.is_valid else poly.buffer(0)
+    raise ValueError(f"Unknown plotted primitive {p}")
+
+
+def extract(suffix):
+    (path,) = PLOTS.glob("*" + suffix)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*G90.*")
+        g = (ExcellonFile if suffix.endswith("drl") else GerberFile).open(path)
+    return [shape(p) for obj in g.objects for p in obj.to_primitives(MM)]
+
+
+def layer(suffix):
+    return sh.union_all(extract(suffix), grid_size=1e-6)
+
+
+def netlist():
+    nets = find(first(parse((BUILD / "fan_controller.net").read_text()), "nets"), "net")
+    return {
+        (first(n, "ref")[1], first(n, "pin")[1]): first(net, "name")[1]
+        for net in nets
+        for n in find(net, "node")
+    }
+
+
+def check_order():
+    names = {p.name for p in PLOTS.iterdir()}
+    with zipfile.ZipFile(FAB / "fan_controller_gerbers.zip") as archive:
+        require(
+            len(archive.namelist()) == 13 and set(archive.namelist()) == names,
+            "Wrong order ZIP contents",
+        )
+        for name in names:
+            data = archive.read(name)
+            require(data == (PLOTS / name).read_bytes(), f"Stale ZIP member {name}")
+            if not name.endswith(".drl"):
+                header = [line for line in data[:1024].splitlines() if b"TF.ProjectId," in line]
+                require(
+                    len(header) == 1
+                    and header[0].startswith(b"G04 #@! TF.ProjectId,fan_controller,")
+                    and header[0].endswith(f",{L.REV}*".encode()),
+                    f"Wrong board revision in {name}",
+                )
+    fitted, hand = gen_fab.fitted()
+    parts = {p["ref"]: p["lcsc"] for p in fitted}
+    require(
+        {p["ref"] for p in hand} == {"C20", "C21", "J4", "J5", "J6", "J7"},
+        "Hand assembly list changed",
+    )
+    with (FAB / "bom_jlcpcb.csv").open() as f:
+        bom = [
+            (ref, row["LCSC Part #"])
+            for row in csv.DictReader(f)
+            for ref in row["Designator"].split(",")
+        ]
+    with (FAB / "cpl_jlcpcb.csv").open() as f:
+        pos = list(csv.DictReader(f))
+    require(
+        len(bom) == len(pos) == len(parts) and dict(bom) == parts, "BOM or placement count mismatch"
+    )
+    require(
+        {p["Designator"] for p in pos} == set(parts) and all(p["Layer"] == "Top" for p in pos),
+        "CPL mismatch",
+    )
+    # Compare the independently placed board positions to the final CPL,
+    # including centering offsets and the factory library zero angle.
+    for row in pos:
+        ref = row["Designator"]
+        x, y, angle = L.PLACE[ref]
+        turn, dx, dy = gen_fab.JLC_FIX.get(parts[ref], (0, 0, 0))
+        z = complex(dx, dy) * complex(math.cos(math.radians(angle)), math.sin(math.radians(angle)))
+        want = complex(L.OX + x, -L.OY - y) + z
+        got = complex(
+            float(row["Mid X"].removesuffix("mm")), float(row["Mid Y"].removesuffix("mm"))
+        )
+        require(
+            abs(got - want) < 0.0008 and float(row["Rotation"]) == (angle + turn) % 360,
+            f"Wrong assembly position or angle for {ref}",
+        )
+    print(
+        f"{len(pos)} placements, {len(set(parts.values()))} BOM codes, {len(hand)} hand locations"
+    )
+
+
+def usb(pads, reference):
+    """All four travel paths include the centre span of the series part."""
+    tracks = json.loads((BUILD / "tracks.json").read_text())
+    lengths = collections.defaultdict(list)
+    for leg, ref in (("DM", "R36"), ("DP", "R37")):
+        nets = ("/USB_" + leg, "/MCU_" + leg)
+        nodes = {
+            r + "." + pin: (round(x - L.OX - L.LEFT, 5), round(-y - L.OY - L.TOP, 5))
+            for r, pin, net, x, y, *_ in pads
+            if net in nets
+        }
+        lines = []
+        for net, a, b, w, side in tracks:
+            if net not in nets:
+                continue
+            require(
+                side == "F.Cu" and abs(w - 0.2) < 1e-6, "Service USB trace changed layer or width"
+            )
+            lines.append(LineString([a, b]))
+            plane = LineString([(L.OX + L.LEFT + x, -L.OY - L.TOP - y) for x, y in (a, b)]).buffer(
+                w / 2
+            )
+            require(reference.covers(plane), f"In1 return gap on {net} at {a} -> {b}")
+        lines.append(LineString([nodes[ref + ".1"], nodes[ref + ".2"]]))
+        graph = nx.Graph()
+        for line in sh.get_parts(sh.union_all(lines, grid_size=1e-5)):
+            for a, b in zip(line.coords, list(line.coords)[1:]):
+                graph.add_edge(a, b, weight=math.dist(a, b))
+        (start,) = [xy for k, xy in nodes.items() if k.startswith("U1.")]
+        for key, point in nodes.items():
+            d = nx.shortest_path_length(graph, start, point, weight="weight")
+            if key.startswith("J2."):
+                lengths[key[3]].append(d)
+    require(set(lengths) == {"A", "B"}, "Both USB orientations required")
+    for end, pair in lengths.items():
+        require(len(pair) == 2 and abs(pair[1] - pair[0]) < 0.20, f"USB {end} skew {pair}")
+        print(f"J2 {end}: D- {pair[0]:.3f} mm, D+ {pair[1]:.3f} mm, continuous In1 return")
+
+
+def check_drills(pth, npth):
+    """A deleted via can leave a connected net. Compare every individual drill."""
+    # Excellon gives three decimals. KiCad and Python can break exact
+    # half-micron ties in opposite directions, so compare before rounding.
+    left = json.loads((BUILD / "drills.json").read_text())
+    for plated, holes in ((True, pth), (False, npth)):
+        for hole in holes:
+            x, y, u, v = hole.bounds
+            cx, cy = (x + u) / 2, (y + v) / 2
+            hits = [
+                row
+                for row in left
+                if row[0] == plated
+                and max(abs(row[1] - cx), abs(row[2] - cy)) <= 0.000501
+                and max(abs(row[3] - u + x), abs(row[4] - v + y)) < 1e-5
+            ]
+            require(len(hits) == 1, f"Wrong or extra drill at {cx:.4f}, {cy:.4f}")
+            left.remove(hits[0])
+    require(not left, f"Missing drills: {left}")
+
+
+def check_outline(expected):
+    from gerbonara.graphic_objects import Arc, Line
+
+    (profile,) = PLOTS.glob("*.gm1")
+    segments = []
+    for obj in GerberFile.open(profile).objects:
+        require(isinstance(obj, (Arc, Line)) and obj.unit == MM, "Unexpected profile object")
+        for ln in (obj.approximate(0.0001) if isinstance(obj, Arc) else [obj]):
+            segments.append(LineString([(ln.x1, ln.y1), (ln.x2, ln.y2)]))
+    curve = sh.line_merge(sh.MultiLineString(segments))
+    require(
+        sh.is_ring(curve) and curve.hausdorff_distance(expected.boundary) < 0.0003,
+        "Order profile must match the closed, corner-rounded case outline",
+    )
+
+
+def check_copper():
+    pads = json.loads((BUILD / "pads.json").read_text())
+    expected = netlist()
+    pth, npth = extract("-PTH.drl"), extract("-NPTH.drl")
+    check_drills(pth, npth)
+    mask, paste = layer(".gts"), layer(".gtp")
+    require(paste.difference(mask).area < 1e-5, "Paste outside mask")
+    require(all(not h.intersects(paste) for h in pth), "Open drill in paste area")
+    graph = nx.Graph()
+    claims = collections.defaultdict(set)
+    zones = []
+    left, right, top, bottom = L.OX + L.LEFT, L.OX + L.RIGHT, -L.OY - L.TOP, -L.OY - L.BOTTOM
+    edge = box(left + L.CORNER, bottom + L.CORNER, right - L.CORNER, top - L.CORNER).buffer(
+        L.CORNER, quad_segs=128
+    )
+    check_outline(edge)
+    edge_min = math.inf
+    x0, y0, x1, y1 = L.ANTENNA_KEEPOUT
+    antenna = box(L.OX + x0, -L.OY - y1, L.OX + x1, -L.OY - y0)
+    for i, suffix in enumerate(LAYERS):
+        copper = layer(suffix)
+        require(edge.buffer(-0.2999, quad_segs=128).covers(copper), f"Copper at edge {suffix}")
+        edge_min = min(edge_min, edge.boundary.distance(copper))
+        require(copper.intersection(antenna).area < 1e-7, f"Antenna copper {suffix}")
+        require(
+            copper.distance(sh.union_all(npth)) >= 0.2499, f"Non-plated drill clearance {suffix}"
+        )
+        if i == 0:
+            require(paste.difference(copper).area < 1e-5, "Paste outside copper")
+        islands = list(sh.get_parts(copper))
+        zones.append(islands)
+        index = sh.STRtree(islands)
+        for k, hole in enumerate(pth):
+            (j,) = index.query(hole, predicate="intersects")
+            require(islands[j].covers(hole), f"Plated hole {k} lacks annulus on {suffix}")
+            graph.add_edge((i, int(j)), ("barrel", k))
+        for ref, pin, net, x, y, w, h, layers, stencil, expose in pads:
+            if not pin or i not in layers:
+                continue
+            point = Point(x, y)
+            require(expected.get((ref, pin)) == net, f"Pad net mismatch {ref}.{pin}")
+            probe = point.buffer(0.32 * min(w, h))
+            if i == 0:
+                require(not stencil or paste.intersects(probe), f"Missing paste {ref}.{pin}")
+                require(not expose or mask.intersects(probe), f"Closed mask {ref}.{pin}")
+            (j,) = index.query(point, predicate="intersects")
+            graph.add_node((i, int(j)))
+            claims[i, int(j)].add((ref, pin))
+    seen = {}
+    for connected in nx.connected_components(graph):
+        contacts = set().union(*(claims[s] for s in connected))
+        if not contacts:
+            continue
+        names = {expected[k] for k in contacts}
+        require(len(names) == 1, f"Copper short between {names}")
+        name = names.pop()
+        require(name not in seen, f"Open circuit on {name} at {contacts}")
+        seen[name] = connected
+    require(set(expected) == set().union(*claims.values()), "Missing schematic terminals")
+    require(set(expected.values()) == set(seen), "Missing nets")
+    print(f"Verified order outline and drill sizes. Closest copper to edge {edge_min:.3f} mm.")
+    print(
+        f"{len(seen)} nets, {len(expected)} logical pins, {len(pth)} plated and "
+        f"{len(npth)} non-plated holes. No opens, shorts or paste over drills."
+    )
+    for name, poly, minimum in (("paste", paste, 0.15), ("mask", mask, 0.15)):
+        openings = list(sh.get_parts(poly))
+        d = min(a.distance(b) for k, a in enumerate(openings) for b in openings[:k])
+        require(d >= minimum - 1e-5, f"{name} separation {d}")
+        print(f"Minimum {name} spacing {d:.3f} mm")
+    usb(pads, sh.union_all([zones[i][j] for i, j in seen["/GND"] if i == 1]))
+
+
+if __name__ == "__main__":
+    check_order()
+    check_copper()

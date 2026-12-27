@@ -5,11 +5,12 @@
 // editing this file. The k* constants are constexpr rather than macros so they
 // carry types into the modules that use them.
 //
-// Hardware ground truth is docs/fan_protocol/PROTOCOL.md; the duty table below
-// is measured, not derived. Do not "tidy" it.
+// See docs/HARDWARE.md for live fan polarity. The wall-controller capture
+// in PROTOCOL.md uses the opposite idle level. Preserve the field table.
 
 #include <stdint.h>
 
+#include "feather_target.h"
 #include "generated_config.h"  // WIFI_*, MQTT_*, FW_VERSION -- gitignored, generated
 
 // ---------------------------------------------------------------- pins

@@ -12,22 +12,26 @@ NC = "NC"
 PARTS = []
 
 R0603 = "Resistor_SMD:R_0603_1608Metric"
+R1206 = "Resistor_SMD:R_1206_3216Metric"
 R0805 = "Resistor_SMD:R_0805_2012Metric"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 SOT23_6 = "Package_TO_SOT_SMD:SOT-23-6"
 TACT = "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"
-TP = "TestPoint:TestPoint_Pad_D1.5mm"
+TP = "fanctl:TestPoint_Pad_D1.5mm"
 HOLE = "MountingHole:MountingHole_2.7mm_M2.5"
 
-# LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17
-# (the battery parts and the lights 2026-12-25; the whole list again 2026-12-26).
+# Manufacturer codes in the factory BOM. The 0.1% divider and 1206 damping
+# parts have distinct codes even where the resistance matches an ordinary 0603.
 R_LCSC = {
-    "390": "C23151",
+    "22": "C23345",
+    "2.7k": "C13167",
+    "909k": "C138276",  # Yageo AC0603FR-07909KL, USB sink strap
+    "267k 0.1%": "C705753",
+    "100k 0.1%": "C122538",
     "470": "C23179",
     "1k": "C21190",
     "4.7k": "C23162",
-    "5.1k": "C23186",
     "10k": "C25804",
     "47k": "C25819",
     "100k": "C25803",
@@ -37,6 +41,7 @@ R_LCSC = {
     "2M": "C22976",
 }
 C_LCSC = {
+    "1n": ("C1588", C0603),
     "22n": ("C21122", C0603),
     "100n": ("C14663", C0603),
     "1u": ("C15849", C0603),
@@ -79,7 +84,7 @@ part(
     "FAN (not USB)",
     "fanctl:USB_A_Jing_C46407_Horizontal",
     "C46407",
-    {"1": "FAN_VBUS", "2": "FAN_DM", "3": "FAN_DP", "4": "GND", "SH": "GND"},
+    {"1": "FAN_IN", "2": "FAN_DM", "3": "FAN_DP", "4": "GND", "SH": "GND"},
     "fan",
     at=(0, 17.78),
 )
@@ -89,26 +94,36 @@ part(
     "USBLC6-2SC6",
     SOT23_6,
     "C7519",
-    {"1": "FAN_DM", "6": "FAN_DM", "3": "FAN_DP", "4": "FAN_DP", "5": "FAN_VBUS", "2": "GND"},
+    {
+        "1": "FAN_DM",
+        "6": "FAN_DM",
+        "3": "FAN_DP",
+        "4": "FAN_DP",
+        "5": "FAN_IN",
+        "2": "GND",
+    },
     "fan",
     at=(38.1, 17.78),
 )
-# Buffer runs from the fan's own 5 V, so it cannot drive an unpowered fan.
-# /OE is tied low; the pull-down on A holds the line LOW (= fan off on this
-# rig, see docs/HARDWARE.md "polarity gotcha") whenever the ESP32 is in reset.
+# A lone HIGH on GPIO17 must never command full speed. The two inputs
+# default low independently. The gate is powered only from the fan branch.
 part(
     "U5",
-    "74xGxx:74AHCT1G125",
-    "SN74AHCT1G125",
+    "fanctl:SN74LV1T08",
+    "SN74LV1T08DBVR",
     "Package_TO_SOT_SMD:SOT-23-5",
-    "C7484",
-    {"1": "GND", "2": "FAN_PWM", "3": "GND", "4": "FAN_DRV", "5": "FAN_VBUS"},
+    "C2682144",
+    {"1": "FAN_ARM", "2": "FAN_PWM", "3": "GND", "4": "FAN_DRV", "5": "FAN_VBUS"},
     "fan",
-    at=(81.28, 17.78),
+    at=(88.9, 17.78),
 )
+# R34, R38 and R39 see the plug-in pulses before the limiter. Use
+# Vishay CRCW-HP e3 parts. The standard CRCW has different ratings.
+part("R38", "Device:R", "1R", R1206, "C844653", {"1": "FAN_IN", "2": "FAN_VBUS"}, "fan")
+R("R40", "10k", "FAN_ARM", "GND", "fan")
 R("R17", "470", "FAN_DRV", "FAN_DP", "fan")
 R("R16", "10k", "FAN_PWM", "GND", "fan")
-R("R18", "10k", "FAN_VBUS", "FAN_DM", "fan")
+R("R18", "10k", "FAN_IN", "FAN_DM", "fan")
 # Bleed. Strong enough that a hot D1's leakage from USB-C cannot look like the fan's 5 V.
 R("R1", "1k", "FAN_VBUS", "GND", "fan")
 C("C3", "1u", "FAN_VBUS", "GND", "fan")
@@ -128,7 +143,7 @@ part(
     "J2",
     "Connector:USB_C_Receptacle_USB2.0_16P",
     "USB-C service",
-    "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+    "fanctl:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
     "C165948",
     {
         "VBUS": "USBC_VBUS",
@@ -144,36 +159,169 @@ part(
     "usbc",
     at=(0, 27.94),
 )
+# Keep D+/D- clamping independent of VBUS, even if the module is alive
+# without a host. One series resistor at each module pad.
 part(
     "U7",
-    "Power_Protection:USBLC6-2SC6",
-    "USBLC6-2SC6",
-    SOT23_6,
-    "C7519",
-    {"1": "USB_DM", "6": "USB_DM", "3": "USB_DP", "4": "USB_DP", "5": "USBC_VBUS", "2": "GND"},
+    "fanctl:TPD2EUSB30",
+    "TPD2EUSB30DRTR",
+    "Package_TO_SOT_SMD:Texas_DRT-3",
+    "C97502",
+    {"1": "USB_DP", "2": "USB_DM", "3": "GND"},
     "usbc",
-    at=(48.26, 15.24),
+    at=(60.96, 15.24),
 )
-R("R14", "5.1k", "CC1", "GND", "usbc")
-R("R15", "5.1k", "CC2", "GND", "usbc")
-# Bleed. While the fan powers the board, two currents reach the empty socket's power pin: D2's
-# leakage, and about 1 mA from the module's own 2.2 k pull-up on D+, through U7. A USB-C port
-# waits for less than 0.8 V there before it switches on. 390 R holds it near 0.4 V; the 1 k
-# first drawn left 0.8 V or more. It takes 13 mA and 64 mW from USB-C while that is plugged in.
-R("R35", "390", "USBC_VBUS", "GND", "usbc")
+R("R36", "22", "MCU_DM", "USB_DM", "usbc")
+R("R37", "22", "MCU_DP", "USB_DP", "usbc")
+# Isolate the cable inductance from the input ceramics and limit the direct
+# VBUS load. The FUSB303B supplies both dead-battery Rd terminations itself.
+part(
+    "R39",
+    "Device:R",
+    "2.2R",
+    R1206,
+    "C1854860",
+    {"1": "USBC_VBUS", "2": "USB_5V"},
+    "usbc",
+)
+R("R35", "2.7k", "USB_5V", "GND", "usbc")
+C("C26", "4.7u", "USB_5V", "GND", "usbc")
+C("C30", "100n", "USB_5V", "GND", "usbc")
+# Sink only (PORT low at sample), autonomous GPIO mode (ADDR floating).
+# OUT1 sinks for 1.5 A and 3 A advertisements only. In default-current
+# mode D+/D- still work if the controller has its own power.
+part(
+    "U10",
+    "fanctl:FUSB303B",
+    "FUSB303BTMX",
+    "fanctl:Onsemi_X2QFN-12_1.6x1.6mm_P0.4mm",
+    "C895444",
+    {
+        # Swap the symmetric inputs to cross the pair once on the back.
+        # ORIENT floats. No SuperSpeed lanes or orientation mux use it.
+        "1": "CC2",
+        "2": "CC1",
+        "3": "SINK_SEL",
+        "4": "USBC_VBUS",
+        "5": NC,
+        "6": NC,
+        "7": "USB_PWR_N",
+        "8": NC,
+        "9": NC,
+        "10": "GND",
+        "11": "GND",
+        "12": "USB_5V",
+    },
+    "sink",
+    at=(20.32, 16.51),
+)
+R("R14", "909k", "SINK_SEL", "GND", "sink")
+R("R15", "10k", "USB_5V", "USB_PWR_N", "sink")
+# The L variant is active low. CT goes to VIN. QOD is deliberately open.
+part(
+    "U11",
+    "fanctl:TPS22917L",
+    "TPS22917LDBVR",
+    SOT23_6,
+    "C3235537",
+    {
+        "1": "USB_5V",
+        "2": "GND",
+        "3": "USB_PWR_N",
+        "4": "USB_CT",
+        "5": NC,
+        "6": "USB_SW",
+    },
+    "sink",
+    at=(85.09, 16.51),
+)
+C("C27", "1n", "USB_5V", "USB_CT", "sink")
 part(
     "D2",
     "Device:D_Schottky",
     "SS14",
     "Diode_SMD:D_SMA",
     "C2480",
-    {"2": "USBC_VBUS", "1": "VIN_OR"},
-    "usbc",
+    {"2": "USB_SW", "1": "VIN_OR"},
+    "sink",
 )
+# Sense the connector itself. TLV3011B has fail-safe inputs with 3V3 off.
+# 1.242 x (1 + 267/100) = 4.558 V nominal, active high on IO4.
+part(
+    "U12",
+    "fanctl:TLV3011B",
+    "TLV3011BIDBVR",
+    SOT23_6,
+    "C20345920",
+    {
+        "OUT": "USB_VALID",
+        "V-": "GND",
+        "IN+": "USB_SENSE",
+        "IN-": "USB_REF",
+        "REF": "USB_REF",
+        "V+": "+3V3",
+    },
+    "detect",
+    at=(21.59, 16.51),
+)
+R("R43", "267k 0.1%", "USBC_VBUS", "USB_SENSE", "detect")
+R("R44", "100k 0.1%", "USB_SENSE", "GND", "detect")
+R("R45", "10k", "+3V3", "USB_VALID", "detect")
+C("C28", "100n", "+3V3", "GND", "detect")
+
+# A fan power dip must disarm the gate even when the reservoir, USB
+# or battery keeps the MCU running. U13 senses raw J1 independently of
+# the slow ADC divider. Its low output overrides a stuck-high ARM_HOLD.
+# Releasing /RD alone never sets the latch. Only a new IO6 edge can arm.
+part(
+    "U13",
+    "fanctl:TLV3011B",
+    "TLV3011BIDBVR",
+    SOT23_6,
+    "C20345920",
+    {
+        "OUT": "ARM_RD_N",
+        "V-": "GND",
+        "IN+": "J1_SENSE",
+        "IN-": "J1_REF",
+        "REF": "J1_REF",
+        "V+": "+3V3",
+    },
+    "latch",
+    at=(25.4, 12.7),
+)
+part(
+    "U14",
+    "fanctl:74LVC1G74",
+    "74LVC1G74DC,125",
+    "Package_SO:VSSOP-8_2.3x2mm_P0.5mm",
+    "C503431",
+    {
+        "1": "ARM_CLK",
+        "2": "+3V3",
+        "3": "ARM_Q_N",
+        "4": "GND",
+        "5": "FAN_ARM",
+        "6": "ARM_RD_N",
+        "7": "+3V3",
+        "8": "+3V3",
+    },
+    "latch",
+    at=(86.36, 12.7),
+)
+R("R47", "267k 0.1%", "FAN_IN", "J1_SENSE", "latch")
+R("R48", "100k 0.1%", "J1_SENSE", "GND", "latch")
+R("R49", "4.7k", "ARM_HOLD", "ARM_RD_N", "latch")
+R("R50", "10k", "ARM_HOLD", "GND", "latch")
+R("R51", "10k", "ARM_CLK", "GND", "latch")
+# The complement has no connection to the output gate. R52 isolates
+# the reset pulse on IO18, used as an input after reset. High = unarmed.
+R("R52", "1k", "ARM_Q_N", "IO18", "latch")
+C("C31", "100n", "+3V3", "GND", "latch")
+C("C32", "100n", "+3V3", "GND", "latch")
 
 # ---------------------------------------------------------------- power
-# VIN_OR -> 150 mA limiter -> supercap reservoir -> charger and its bypass
-# diode -> buck-boost -> 3.3 V
+# VIN_OR -> 150 mA limiter -> reservoir -> U9 power path -> buck-boost.
 part(
     "U2",
     "fanctl:TPS2553DRV",
@@ -192,22 +340,17 @@ part(
     "power",
     at=(12.7, 12.7),
 )
-# Plugging in a live cable makes its inductance ring with C1, and U2 is rated for 7 V at
-# most. R34 damps that: by simulation the peak drops from as much as 7.6 V (2 m of heavy
-# USB-A to USB-C cable) to 5.3 V. It carries no supply current, only C1's. 0805, to take
-# the pulse. C2 sits directly on the input. It is 4.7 uF because, with C1 behind R34, a
-# short on U2's output would otherwise lift this node past 7 V as U2 trips.
+# R38/R39 damp the supply branches before any bulk capacitance. Retain
+# the damped C1 branch and give the limiter a local 10 uF at its input.
 C("C1", "22u", "VIN_OR", "C1_LEG", "power")
-part("R34", "Device:R", "1R", R0805, "C25271", {"1": "GND", "2": "C1_LEG"}, "power")
-C("C2", "4.7u", "VIN_OR", "GND", "power")
-R("R2", "180k", "ILIM", "GND", "power")  # 129/150/174 mA min/typ/max
-# Two 3.0 V supercaps in series, hand-soldered, lying flat. They share up to 5.0 V, and
-# unevenly if one is smaller, which could pass 2.7 V. 8 mm dia, 3.5 mm
-# pitch, up to 22 mm long, low ESR (well under 1 ohm each).
+part("R34", "Device:R", "1R", R0805, "C313850", {"1": "GND", "2": "C1_LEG"}, "power")
+C("C2", "10u", "VIN_OR", "GND", "power")
+R("R2", "180k", "ILIM", "GND", "power")  # ~128/150/176 mA through U2, including R2 tolerance
+# Matched 3.0 V EDLCs. Check the individual voltages as well as the sum.
 SUPERCAP = "fanctl:Supercap_D8_P3.5_Flat"
 part(
     "C20",
-    "Device:C_Polarized",
+    "fanctl:EDLC",
     "1F 3.0V",
     SUPERCAP,
     "",
@@ -217,7 +360,7 @@ part(
 )
 part(
     "C21",
-    "Device:C_Polarized",
+    "fanctl:EDLC",
     "1F 3.0V",
     SUPERCAP,
     "",
@@ -236,7 +379,14 @@ part(
     "TLV3011BIDBVR",
     SOT23_6,
     "C20345920",
-    {"OUT": "EN_N", "V-": "GND", "IN+": "VREF", "IN-": "EN_SENSE", "REF": "VREF", "V+": "V_SYS"},
+    {
+        "OUT": "EN_N",
+        "V-": "GND",
+        "IN+": "VREF",
+        "IN-": "EN_SENSE",
+        "REF": "VREF",
+        "V+": "V_SYS",
+    },
     "power",
     at=(55.88, 12.7),
 )
@@ -248,7 +398,7 @@ part(
     "C15127",
     {"D": "BB_EN", "S": "V_SYS", "G": "EN_N"},
     "power",
-    at=(20.32, 38.1),
+    at=(170.18, 15.24),
 )
 # 100 k, not more: a damp flux film across U4's pins must not be able to pull EN_N low.
 R("R25", "100k", "V_SYS", "EN_N", "power")
@@ -310,9 +460,8 @@ R("R33", "4.7k", "+3V3", "GND", "power")
 # drops below the battery it switches V_SYS to the battery. Charge rate (5 mA
 # up), stop voltage and on/off are set over I2C (address 0x6A).
 #
-# No battery fitted: D4 feeds V_SYS straight from the reservoir, so the board
-# never depends on what the charger does with an empty battery pin. With a
-# battery it is reverse-biased and keeps the battery out of the supercaps.
+# Never bridge IN to SYS. With an open IN joint a live SYS could feed
+# the pack through the BATFET independently of the charge controls.
 part(
     "U9",
     "fanctl:BQ25186DLH",
@@ -335,7 +484,7 @@ part(
     "battery",
     at=(25.4, 12.7),
 )
-# Reverse-polarity guard: a pack wired backwards turns Q1 off.
+# Reverse insertion protection only with the board unpowered and drained.
 part(
     "Q1",
     "Transistor_FET:AO3401A",
@@ -350,41 +499,51 @@ part(
 # the battery's +, the same way round as the Feather's battery socket.
 part(
     "J6",
-    "Connector_Generic:Conn_01x02",
+    "fanctl:Battery",
     "BATTERY (optional)",
-    "fanctl:JST_S2B-PH-K_Horizontal_0.8mm_Holes",
+    "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal",
     "C173752",
     {"1": "BAT_IN", "2": "GND"},
     "battery",
     at=(116.84, 12.7),
     note="hand-solder",
 )
+# Two sensors in thermal contact with the protected cell. One for U9,
+# the second independently checked by the MCU. Both are 10k B3977.
+# Only the TS probe has a 120k 1% shunt, installed in the pack harness.
 part(
-    "D4",
-    "Device:D_Schottky",
-    "B5819W",
-    "Diode_SMD:D_SOD-123",
-    "C8598",
-    {"2": "V_RES", "1": "V_SYS"},
-    "battery",
+    "J7",
+    "fanctl:Thermistors",
+    "PACK NTC x2",
+    "fanctl:Pack_NTC_P2.0",
+    "",
+    {"1": "BAT_TS", "2": "GND", "3": "PACK_TEMP"},
+    "protect",
+    at=(86.36, 13.97),
+    note="hand-solder",
 )
-# Stops charging near freezing and when hot, whatever the firmware asks for.
-part(
-    "TH1",
-    "Device:Thermistor_NTC",
-    "10k NTC",
-    R0603,
-    "C13564",
-    {"1": "BAT_TS", "2": "GND"},
-    "battery",
-)
+R("R42", "10k", "+3V3", "PACK_TEMP", "protect")
+C("C29", "100n", "PACK_TEMP", "GND", "protect")
 # The charger wants at least 1 uF on IN and BAT, counted at their working voltage,
 # where a 1 uF part has less than that left.
 C("C22", "4.7u", "V_RES", "GND", "battery")
 C("C23", "10u", "V_SYS", "GND", "battery")
 C("C24", "4.7u", "VBAT", "GND", "battery")
-# Charger off until the firmware pulls this low. It holds only while the 3.3 V is up.
-R("R26", "100k", "+3V3", "CHG_OFF", "battery")
+# /CE is high whenever IN can charge, even with a missing 3V3 supply.
+# Q3 is the only sink. Its gate is held off across reset and power loss.
+R("R26", "10k", "V_RES", "CHG_OFF", "protect")
+R("R46", "47k", "CHG_OFF", "GND", "protect")
+part(
+    "Q3",
+    "Transistor_FET:AO3400A",
+    "AO3400A",
+    "Package_TO_SOT_SMD:SOT-23",
+    "C20917",
+    {"D": "CHG_OFF", "G": "CHG_REQ", "S": "GND"},
+    "protect",
+    at=(21.59, 13.97),
+)
+R("R41", "10k", "CHG_REQ", "GND", "protect")
 R("R27", "1M", "VBAT", "SENSE_BAT", "battery")
 R("R28", "1M", "SENSE_BAT", "GND", "battery")
 C("C25", "100n", "SENSE_BAT", "GND", "battery")
@@ -418,12 +577,12 @@ MCU = {
     "IO9": "AIR_R",
     "IO8": "AIR_G",
     "IO10": "SENSE_BAT",
-    "IO16": "CHG_OFF",
+    "IO16": "CHG_REQ",
     # Not IO18: the chip drives that one HIGH for 60 us as it powers up. IO17 only goes low.
     "IO17": "FAN_PWM",
     "IO18": "IO18",
-    "USB_D-": "USB_DM",
-    "USB_D+": "USB_DP",
+    "USB_D-": "MCU_DM",
+    "USB_D+": "MCU_DP",
     "TXD0": "TXD0",
     "RXD0": "RXD0",
     # strapping pins and the PSRAM chip-select stay open
@@ -431,16 +590,16 @@ MCU = {
     "IO45": NC,
     "IO46": NC,
     "IO26": NC,
-    "IO4": NC,
-    "IO5": NC,
-    "IO6": NC,
-    "IO7": NC,
+    "IO4": "USB_VALID",
+    "IO5": "PACK_TEMP",
+    "IO6": "ARM_CLK",
+    "IO7": "ARM_HOLD",
 }
 part(
     "U1",
     "RF_Module:ESP32-S3-MINI-1",
     "ESP32-S3-MINI-1-N4R2",
-    "RF_Module:ESP32-S2-MINI-1",
+    "fanctl:ESP32-S3-MINI-1",
     "C3013941",
     MCU,
     "mcu",
@@ -577,7 +736,7 @@ part(
         "SDO": "BME_ADDR",
     },
     "wing",
-    at=(106.68, 25.4),
+    at=(127.0, 25.4),
 )
 R("R24", "10k", "+3V3", "BME_ADDR", "wing")  # SDO high = I2C address 0x77
 C("C18", "100n", "+3V3", "GND", "wing")
@@ -598,6 +757,9 @@ for i, net in enumerate(
         "IO18",
         "BB_EN",
         "VBAT",
+        "V_MID",
+        "V_SYS",
+        "CHG_OFF",
     ),
     1,
 ):
@@ -606,9 +768,9 @@ for i in range(1, 7):
     part(f"H{i}", "Mechanical:MountingHole", "M2.5", HOLE, "", {}, "mech")
 
 # Nets that need an explicit "this is a supply" marker for the rule check.
-POWER_FLAGS = ("GND", "+3V3", "FAN_VBUS", "USBC_VBUS", "V_RES", "V_SYS")
+POWER_FLAGS = ("GND", "+3V3", "FAN_IN", "FAN_VBUS", "USBC_VBUS", "V_RES", "V_SYS")
 
-REV = "B"
+REV = "C"
 # Bare copper or holes: nothing to buy or place.
 NOT_IN_BOM = ("TP", "H", "#")
 
@@ -616,25 +778,44 @@ NOT_IN_BOM = ("TP", "H", "#")
 # the row of two-pin parts starts relative to the origin.
 GROUPS = {
     "fan": ((20, 25), "FAN PORT  -  5 V in, PWM out. NOT USB.", 5, (5.08, 50.8)),
-    "usbc": ((27.94, 120), "SERVICE USB-C  -  flashing and recovery", 3, (48.26, 40.64)),
+    "usbc": ((27.94, 120), "SERVICE USB-C  -  flashing and recovery", 3, (44.45, 38.1)),
     "power": (
         (150, 25),
         "POWER  -  current limit, supercap reservoir, 3.3 V buck-boost",
-        12,
+        13,
         (5.08, 50.8),
     ),
     "battery": (
         (440, 125),
-        "OPTIONAL BATTERY  -  I2C charger, bypass diode, reverse guard",
+        "POWER PATH  -  I2C charger and optional battery",
+        6,
+        (5.08, 45.72),
+    ),
+    "sink": ((20, 321), "USB-C  -  sink, switched power", 6, (5.08, 45.72)),
+    "latch": (
+        (150, 232),
+        "FAN INTERLOCK  -  low J1 or IO7 clears, new IO6 edge arms",
+        5,
+        (5.08, 38.10),
+    ),
+    "detect": ((191, 321), "VBUS  -  self-powered detection", 5, (5.08, 45.72)),
+    "protect": (
+        (348, 321),
+        "PACK  -  charge interlock and cell probes",
         6,
         (5.08, 45.72),
     ),
     "mcu": ((150, 125), "ESP32-S3-MINI-1-N4R2", 2, (73.66, 12.7)),
-    "wing": ((270, 125), "DISPLAY WING HEADERS, SENSOR PORT, BAROMETER", 5, (5.08, 68.58)),
+    "wing": (
+        (270, 125),
+        "DISPLAY WING HEADERS, SENSOR PORT, BAROMETER",
+        5,
+        (5.08, 68.58),
+    ),
     "lights": ((440, 225), "LIGHTS  -  status, and air quality", 5, (5.08, 7.62)),
     "ui": ((20, 232), "BUTTONS", 6, (5.08, 7.62)),
-    "test": ((280, 225), "TEST PADS", 11, (5.08, 5.08)),
+    "test": ((280, 225), "TEST PADS", 7, (5.08, 5.08)),
     "mech": ((20, 280), "MOUNTING HOLES", 6, (5.08, 5.08)),
 }
-FLOW_PITCH = {"test": 12.7, "mech": 12.7}
-FLAGS_AT = (149.86, 261.62)
+FLOW_PITCH = {"test": 17.78, "mech": 12.7}
+FLAGS_AT = (279.4, 285.75)

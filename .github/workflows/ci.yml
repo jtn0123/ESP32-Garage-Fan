@@ -246,6 +246,9 @@ jobs:
       - name: Run native test envs
         run: bash scripts/test-native.sh
 
+      - name: Check Rev C interlocks and hardware release inputs
+        run: hardware/controller_pcb/tests/run.sh
+
   # The host-side log reader. Not on the device and not in the console, so it
   # cannot break either -- but it is the thing someone reaches for when the fan
   # misbehaves, which is the worst moment to discover it does not build.

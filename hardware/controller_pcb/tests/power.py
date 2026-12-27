@@ -1,0 +1,292 @@
+"""Run the Rev C input, service and single-fault screening cases with ngspice.
+
+These tests are sensitivity studies. No regulator control-loop, source foldback,
+connector bounce, component damage, ESD or battery behaviour is inferred.
+Run sequentially. Keep the worst netlists and all measurements under build/.
+"""
+
+import csv
+from itertools import product
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+from design import PARTS
+
+ROOT = Path(__file__).resolve().parents[1]
+
+OUT = ROOT / "build" / "power"
+SUPPLIES = (4.75, 5.0, 5.25)
+CABLES = (
+    (0.075, 0.35),
+    (0.075, 0.7),
+    (0.1, 1.0),
+    (0.18, 1.5),
+    (0.22, 2.0),
+    (0.12, 2.0),
+    (0.4, 2.0),
+    (0.08, 2.0),
+    (0.3, 3.0),
+)
+# C1, C2, C3+C4, C26+C30, in uF. Sensitivities for DC bias and tolerance.
+CAPS = ((22, 10, 1.1, 4.8), (16, 6, 0.8, 3.0), (12, 4, 0.55, 2.0))
+PART = {p["ref"]: p for p in PARTS}
+
+
+def screen_inputs():
+    values = {
+        "C1": "22u",
+        "C2": "10u",
+        "C3": "1u",
+        "C4": "100n",
+        "C26": "4.7u",
+        "C30": "100n",
+        "R1": "1k",
+        "R2": "180k",
+        "R34": "1R",
+        "R35": "2.7k",
+        "R38": "1R",
+        "R39": "2.2R",
+        "R3": "47k",
+        "R4": "47k",
+        "C27": "1n",
+    }
+    if any(PART[ref]["value"] != v for ref, v in values.items()):
+        raise ValueError("Update the circuit model for the new input stage")
+    for ref, code in (("R34", "C313850"), ("R38", "C844653"), ("R39", "C1854860")):
+        if PART[ref]["lcsc"] != code:
+            raise ValueError(f"Review the pulse limits for {ref}")
+    if "D4" in PART or PART["U9"]["nets"]["IN"] != "V_RES" or PART["U9"]["nets"]["SYS"] != "V_SYS":
+        raise ValueError("Unexpected battery power path")
+    bridges = [ref for ref, p in PART.items() if {"V_RES", "V_SYS"} <= set(p["nets"].values())]
+    if bridges != ["U9"]:
+        raise ValueError(f"Bypass path {bridges}")
+
+
+def run(circuit):
+    result = subprocess.run(
+        ["ngspice", "-b"], input=circuit, text=True, capture_output=True, cwd=OUT, check=True
+    )
+    if re.search(
+        r"\berror\b|timestep too small|simulation.*aborted", result.stdout + result.stderr, re.I
+    ):
+        raise RuntimeError(result.stderr + result.stdout[-800:])
+    return result.stdout
+
+
+def lines(port, v, cable, caps, mode, param):
+    r, inductance = cable
+    a, b, j1, j2 = caps
+    usb = port == "J2"
+    # Insert with U11 disabled on USB, then ramp it separately on a settled
+    # rail. Fault simulation starts with the limiter supplying 100 mA.
+    source = f"PULSE(0 {v} 1u {param}u .1u 1m 2m)" if mode == "insert" else str(v)
+    tstop = "155u"
+    step = "12n"
+    series = 2.2 if usb else 1.0
+    path = "Rpass rail sw .09" if usb else "Rpass rail sw .0001"
+    load = "Ridle inp 0 100k"
+    if mode == "insert" and usb:
+        path = "Roff rail sw 100Meg"
+    if mode == "fault":
+        duration, limit = param
+        load = (
+            f"Bload inp 0 I={{time<10u ? .1 : (time<{10+duration}u ? "
+            f"min({limit},max(0,V(inp)/.13)) : .176)}}"
+        )
+    if mode == "enable":
+        tstop = "7m"
+        step = ".3u"
+        # Linearised slew sensitivity, not TI's switch macromodel.
+        path = f"Bpass rail sw I={{max(0,(min(V(rail),max(0,(time-.0001)*{param}e3))-V(sw))/.09)}}"
+        load = "Bload inp 0 I={min(.176,max(0,(V(inp)-2.4)*.50))}"
+    return f"""Rev C {port} {mode}
+Vsrc src 0 {source}
+Rc src a {r}
+Lc a jack {inductance}u
+Risolate jack rail {series}
+Rbleed rail 0 {2700 if usb else 1000}
+Clocal rail 0 {j2 if usb else j1}u
+{path}
+Dsrc sw inp ss14
+.model ss14 D(Is=5u N=1.2 Rs=.027 Cjo=110p M=.4 EG=.69 Bv=40 Ibv=.3m)
+R34 inp damp 1
+Rc1 damp a1 .015
+C1 a1 0 {a}u
+Rc2 inp a2 .015
+C2 a2 0 {b}u
+{load}
+.tran {step} {tstop} 0 {step}
+.meas tran peak max v(inp)
+.meas tran local max v(rail)
+.meas tran raw max v(jack)
+.meas tran imin min v(jack)
+.meas tran amps max i(Lc)
+.meas tran r34_uj integ par('1e6*v(inp,damp)*v(inp,damp)')
+.meas tran r34_w max par('v(inp,damp)*v(inp,damp)')
+.meas tran resistor_uj integ par('1e6*v(jack,rail)*v(jack,rail)/{series}')
+.meas tran maxwatts max par('v(jack,rail)*v(jack,rail)/{series}')
+.end
+"""
+
+
+def transient(mode, ports, params):
+    worst = {}
+    count = 0
+    with (OUT / (mode + ".csv")).open("w", newline="") as file:
+        writer = csv.writer(file)
+        fields = (
+            "peak",
+            "local",
+            "raw",
+            "imin",
+            "amps",
+            "r34_uj",
+            "r34_w",
+            "resistor_uj",
+            "maxwatts",
+        )
+        writer.writerow(
+            (
+                "port",
+                "supply_V",
+                "loop_ohm",
+                "loop_uH",
+                "C1_uF",
+                "C2_uF",
+                "fan_uF",
+                "usb_uF",
+                "rise_us_or_fault_us_A_or_slew_mV_us",
+                "U2_V",
+                "rail_V",
+                "jack_V",
+                "jack_min_V",
+                "current_A",
+                "R34_energy_uJ",
+                "R34_peak_W",
+                "R38_or_R39_energy_uJ",
+                "R38_or_R39_peak_W",
+            )
+        )
+        for port, v, cable, caps, param in product(ports, SUPPLIES, CABLES, CAPS, params):
+            deck = lines(port, v, cable, caps, mode, param)
+            raw = run(deck)
+            row = [
+                float(re.search(r"^" + name + r"\s+=\s+([-+0-9.e]+)", raw, re.M)[1])
+                for name in fields
+            ]
+            # Use the terminal voltage for peak power so a negative
+            # current excursion cannot escape a positive-only peak check.
+            if row[-2] <= 0 or row[-1] + 0.0001 < row[4] ** 2 * (2.2 if port == "J2" else 1.0):
+                raise ValueError("Series resistance / pulse power mismatch")
+            writer.writerow((port, v, *cable, *caps, param, *row))
+            for name, value in zip(fields, row):
+                key = port, name
+                if key not in worst or (
+                    value < worst[key] if name == "imin" else value > worst[key]
+                ):
+                    worst[key] = value
+                    (OUT / f"{mode}-{port}-{name}.cir").write_text(deck)
+            count += 1
+    print(f"{mode}: {count} cases")
+    for port in ports:
+        report = {k: round(worst[port, k], 4) for k in fields}
+        print(port, report, flush=True)
+        if worst[port, "local"] > 5.5 or worst[port, "peak"] >= 7.0 or worst[port, "imin"] < -0.3:
+            raise ValueError(f"Investigate {mode} rail range on {port}")
+        # Conservative rectangular bounds below the lower CRCW0805-HP
+        # continuous-pulse curve in Vishay 20043 p. 5. Use the full simulated
+        # interval, including the decay. Repetition and temperature need
+        # measurements on the real assembly.
+        ceiling = 1.0 if mode == "enable" else 20.0  # 7 ms or 155 us
+        if max(worst[port, "maxwatts"], worst[port, "r34_w"]) > ceiling:
+            raise ValueError(f"Input resistor pulse limit exceeded on {port} in {mode}")
+
+
+def discharge():
+    """Compare the old stack bleed at 0.5 V with a bleed across each can.
+
+    Include the new /CE divider in the unpowered state. Stop on *both*
+    readings, not elapsed time. Rebound and leakage need a physical test.
+    """
+    reversed_stack = 0
+    with (OUT / "service.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(
+            (
+                "C20_F",
+                "C21_F",
+                "initial20_V",
+                "initial21_V",
+                "load_ohm",
+                "method",
+                "time_s",
+                "V20_min_V",
+                "V21_min_V",
+            )
+        )
+        for (a, b), initial, load, method in product(
+            ((0.9, 1.3), (1.3, 0.9), (1.0, 1.0)), (2.1, 2.4, 2.7), (0, 33), ("stack", "each")
+        ):
+            other = round(4.8 - initial, 3)
+            bleed = "Ra top 0 100" if method == "stack" else "Ra top mid 100\nRb mid 0 100"
+            sink = (
+                "Rload top x 33\nSload x 0 top 0 sw1 ON\n"
+                ".model sw1 SW(RON=.01 ROFF=1G VT=3.3 VH=.5)"
+                if load
+                else ""
+            )
+            deck = f"""Service, {method}
+C20 a mid {a} IC={initial}
+R20 top a .22
+C21 b 0 {b} IC={other}
+R21 mid b .22
+R3 top mid 47k
+R4 mid 0 47k
+Rsense top 0 200k
+Rce top 0 57k
+Esmall v1 0 a mid 1
+{bleed}
+{sink}
+.tran .1 520 uic
+.control
+set wr_singlescale
+run
+wrdata discharge.dat v(top) v(v1) v(b)
+quit
+.endc
+.end
+"""
+            (OUT / "discharge.dat").unlink(missing_ok=True)
+            run(deck)
+            data = np.loadtxt(OUT / "discharge.dat")
+            stop = (
+                data[:, 1] <= 0.5 if method == "stack" else np.max(abs(data[:, 2:]), axis=1) <= 0.10
+            )
+            i = np.flatnonzero(stop)[0]
+            lows = data[: i + 1, 2:].min(axis=0)
+            writer.writerow((a, b, initial, other, load, method, data[i, 0], *lows))
+            if min(lows) < 0:
+                if method == "each":
+                    raise ValueError("Reverse polarity with individual bleeds")
+                reversed_stack += 1
+    if not reversed_stack:
+        raise ValueError("Negative control failed to exercise reversal")
+    print(
+        f"Service: {reversed_stack}/18 stack cases reversed before 0.5 V, "
+        "0/18 individual cases reversed before both reached 0.10 V."
+    )
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    screen_inputs()
+    discharge()
+    transient("insert", ("J1", "J2"), (0.1, 5.0, 20.0))
+    transient("fault", ("J1", "J2"), tuple(product((1, 2, 3), (10, 50))))
+    transient("enable", ("J2",), (1.5, 2.3, 4.0))

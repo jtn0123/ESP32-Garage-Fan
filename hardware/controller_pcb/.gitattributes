@@ -1,0 +1,7 @@
+# Preserve fixed-width CAD records, mesh data and PDF cross-reference offsets.
+*.step binary
+*.stl binary
+*.pdf binary
+# Freerouting emits a space after the opening keyword of multi-line groups.
+# Keep the original session byte-for-byte, with a readable route diff.
+*.ses -text whitespace=-blank-at-eol

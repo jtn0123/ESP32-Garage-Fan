@@ -1,11 +1,10 @@
 #pragma once
-// The fan itself: the RMT waveform that replays the wall controller's PWM
-// protocol, the current speed, and the auto-mode configuration around
-// fan/auto_logic.h.
+// The fan itself: the LEDC waveform for the deployed fan, the current speed, and
+// the auto-mode configuration around fan/auto_logic.h.
 //
 // Deliberately network-free. Anything that must happen when the speed changes
 // (MQTT publish, SSE push) is a callback registered by main, so this module
-// never links against the transport that announces it. The RMT peripheral
+// never links against the transport that announces it. The LEDC peripheral
 // keeps emitting the last waveform on its own hardware through WiFi loss and
 // flash writes -- that isolation is the product's core safety property, and
 // the module boundary mirrors it.

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Draw the printed holder for the two sensor boards into ../case/ (STEP + STL).
 
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_sensor_holder.py
-  uv run --no-project --python 3.12 --with cadquery python tools/gen_sensor_holder.py picture X.png
+With the CAD environment in tools/requirements.txt activated, run
+
+  python tools/gen_sensor_holder.py
+  python tools/gen_sensor_holder.py picture X.png
 
 The SHT41 and SGP41 boards hang on a cable away from the controller so they
 read room air, not the board's warmth. This holds the pair on steel with two
@@ -19,8 +21,8 @@ sensor instead of under it. The side walls keep knocks off the parts. No
 wall is thinner than 1 mm.
 """
 
+import argparse
 import os
-import sys
 
 import cadquery as cq
 from gen_3d import box
@@ -43,9 +45,10 @@ H = BOARD_L + 2 * END
 BOARDS = [(RAIL + SIDE, END), (RAIL + SIDE + BOARD_W + BETWEEN, END)]  # bottom-left corners
 
 POST = 6.0
-# an M2.5 x 8 screw cuts its own thread in the nylon; the hole goes right through
+# an M2 x 8 screw uses a tapped pilot in the nylon; the hole goes right through
 # so powder left by the printer comes out and the screw cannot bottom
-PILOT = 2.1
+PILOT = 1.6
+HEAD_D = 4.0
 WINDOW = 5.6  # the corner pad left under each post
 EDGE = 0.6  # how far the window stops short of the board's long edges
 
@@ -70,6 +73,13 @@ def holes(x0, y0):
         for dx in (HOLE_IN, BOARD_W - HOLE_IN)
         for dy in (HOLE_IN, BOARD_L - HOLE_IN)
     ]
+
+
+def fasteners(x0, y0):
+    # Bottom left is beside the power LED on both Adafruit boards.
+    # The other diagonal leaves at least 0.55 mm to the nearest land
+    # before tolerances, for heads up to 4 mm across.
+    return ((x0 + HOLE_IN, y0 + BOARD_L - HOLE_IN), (x0 + BOARD_W - HOLE_IN, y0 + HOLE_IN))
 
 
 def holder():
@@ -104,7 +114,7 @@ def holder():
                 TIE_GROOVE,
             )
         )
-        for x, y in holes(x0, y0):
+        for x, y in fasteners(x0, y0):
             body = body.cut(cyl(x, y, PILOT, -1, SEAT + 1))
     for x, y in MAGNETS:
         body = body.cut(cyl(x, y, POCKET_D, SKIN, SKIN + MAGNET_T + 1))
@@ -119,7 +129,8 @@ def boards():
         one = box(x0, y0, SEAT, x0 + BOARD_W, y0 + BOARD_L, SEAT + BOARD_T)
         for x, y in holes(x0, y0):
             one = one.cut(cyl(x, y, 2.5, SEAT - 1, SEAT + BOARD_T + 1))
-            head = cyl(x, y, 4.5, SEAT + BOARD_T, SEAT + BOARD_T + 1.8)
+        for x, y in fasteners(x0, y0):
+            head = cyl(x, y, HEAD_D, SEAT + BOARD_T, SEAT + BOARD_T + 1.8)
             screws = head if screws is None else screws.union(head)
         pcb = one if pcb is None else pcb.union(one)
         top = SEAT + BOARD_T
@@ -152,7 +163,23 @@ def check(shape):
     print(f"  {len(v.Solids())} solid(s), valid: {v.isValid()}")
     print(f"  overlap with the boards, screw heads and magnets: {overlap:.3f} mm3")
     print(f"  closest the print comes to a cable socket: {gap:.2f} mm")
-    return len(v.Solids()) == 1 and v.isValid() and overlap < 0.01
+    for x0, y0 in BOARDS:
+        for x, y in holes(x0, y0):
+            probe = cyl(x, y, PILOT - 0.05, 0.1, SEAT - 0.1).val()
+            cut = v.intersect(probe).Volume()
+            if (x, y) in fasteners(x0, y0):
+                if cut > 1e-5 or v.distance(probe) < 0.01:
+                    return False
+            elif cut < probe.Volume() - 1e-5:
+                return False
+    return (
+        len(v.Solids()) == 1
+        and v.isValid()
+        and overlap < 1e-5
+        and gap >= 0.5
+        and HEAD_D / 2 + (2.5 - 2) / 2 + 0.25 < 2.551
+        and SEAT + BOARD_T - 8 >= 1.5
+    )
 
 
 def write():
@@ -163,14 +190,14 @@ def write():
     print(
         f"sensor holder: {b.xlen:.1f} x {b.ylen:.1f} x {b.zlen:.1f} mm, {v.Volume() / 1000:.1f} cm3"
     )
-    ok = check(shape)
+    if not check(shape):
+        raise ValueError("Sensor holder failed the fit check")
     assy = cq.Assembly(name="sensor_holder")
     assy.add(shape, name="sensor_holder_body", color=cq.Color(0.20, 0.21, 0.23))
     assy.export(os.path.join(OUT, "sensor_holder.step"))
     cq.exporters.export(
         shape, os.path.join(OUT, "sensor_holder.stl"), tolerance=0.02, angularTolerance=0.1
     )
-    return ok
 
 
 def picture(path):
@@ -200,7 +227,11 @@ def picture(path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "picture":
-        picture(sys.argv[2])
-        sys.exit(0)
-    sys.exit(0 if write() else 1)
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("picture").add_argument("path")
+    args = parser.parse_args()
+    if args.command is None:
+        write()
+    else:
+        picture(args.path)

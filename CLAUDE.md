@@ -1,9 +1,10 @@
 # ESP32-Garage-Fan
 
 ESP32-S2 Feather replacement for the iLiving ILG8SF12V-DC shutter fan's wall
-controller. The fan speaks a proprietary active-low PWM protocol over a USB-A
-connector (NOT USB — never treat that link as USB, and never plug the fan's
-cable into a computer: the fan drives 5 V out on VBUS).
+controller. The deployed Feather uses active-high PWM (solid LOW is off).
+The analyzer rehearsal follows the opposite stock controller polarity. See
+`docs/HARDWARE.md`. Never connect the fan cable to a computer. It supplies
+5 V on a USB-A connector and carries a proprietary fan signal on D+.
 
 ## CRITICAL: repository boundary
 

@@ -25,6 +25,14 @@ LETTERS = {
     "O": ([(0, _R, 0, _ARCH), (_X, _R, _X, _ARCH)], [(_R, -1), (_ARCH, 1)]),
     "F": ([(0, 0, 0, _Y), (0, _Y, _X, _Y), (0, 1.45, _X - 0.3, 1.45)], []),
     "N": ([(0, 0, 0, _Y), (0, _Y, _R, _Y), (_X, 0, _X, _ARCH)], [(_ARCH, 1)]),
+    "L": ([(0, _Y, 0, 0), (0, 0, _X, 0)], []),
+    "Y": ([(0, _Y, _R, 1.55), (_X, _Y, _R, 1.55), (_R, 1.55, _R, 0)], []),
+    "S": (
+        [(0, _Y, _X, _Y), (0, _Y, 0, 1.55), (0, 1.55, _X, 1.55), (_X, 1.55, _X, 0), (_X, 0, 0, 0)],
+        [],
+    ),
+    "B": ([(0, 0, 0, _Y), (0, _Y, _R, _Y), (0, 1.55, _R, 1.55), (0, 0, _R, 0)], []),
+    " ": ([], []),
     "I": ([(0, 0, 0, _Y)], []),
     "R": ([(0, 0, 0, _Y), (0, _Y, _R, _Y), (0, 1.4, _R, 1.4), (_R, 1.4, _X, 0)], []),
     "-": ([(_R - _SIGN, _Y / 2, _R + _SIGN, _Y / 2)], []),
@@ -71,6 +79,8 @@ def word(text, x, y, z, up):
     for letter in text:
         strokes, rings = LETTERS[letter]
         shapes = [_stroke(*s, up) for s in strokes] + [_half_ring(*r, up) for r in rings]
+        if letter == "B":
+            shapes.extend(_bowl(_R, h, 0.775, up) for h in (0.775, 2.325))
         if letter in BOWLS:
             shapes.append(_bowl(*BOWLS[letter], up))
         for one in shapes:

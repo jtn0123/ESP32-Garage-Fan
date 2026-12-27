@@ -1,12 +1,15 @@
 // Fan-controller rehearsal: replay the wall controller's PWM table on A0
 // through the BSS138 shifter so the logic analyzer can diff this board
-// against the recordings of the real controller.
+// against the recordings of the real controller. Analyzer only. The live
+// fan requires the opposite polarity (see docs/HARDWARE.md).
 //
 // Protocol (docs/fan_protocol/PROTOCOL.md): 9934 us period (~100.7 Hz),
 // active-low — fan power is the LOW fraction; setting 0 = line held HIGH.
 // RMT with a 1 MHz tick replays the measured widths exactly; LEDC would
 // round the period to an integer Hz.
 #include <Arduino.h>
+
+#include "feather_target.h"
 
 #ifndef FAN_PWM_PIN
 #define FAN_PWM_PIN 18  // A0 -> shifter LV1 -> HV1 (fan D+ side)

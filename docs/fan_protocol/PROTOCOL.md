@@ -1,5 +1,10 @@
 # iLiving ILG8SF12V-DC Fan Control Protocol
 
+> **Analyzer capture only.** The table and rehearsal below describe the stock
+> wall controller. On the deployed Feather, solid HIGH ran the fan at full speed.
+> The verified off command is solid LOW. See [the live polarity test](../HARDWARE.md#the-polarity-gotcha-read-before-changing-the-duty-table).
+> Never connect the rehearsal to a fan. Qualify Rev C independently on a fixture.
+
 Decoded 2026-08-04 by sniffing the wall controller's "fan 2" USB-A port with a
 24 MHz fx2lafw logic analyzer (captures in `captures/`, tooling in `analyze.py`).
 Bench rig: controller powered 5 V into its "fan 1" port; male USB-A screw-terminal
@@ -49,10 +54,10 @@ formula).
 shifter, HV side captured by the same analyzer) reproduced every table entry
 with 0 µs width error (+1 µs on setting 9, rounding). Period measured 9926 µs
 vs the controller's 9934 µs — crystal tolerance, irrelevant since the widths
-carry the command. Capture: `captures/rehearsal_sweep.sr`. The ESP32 is a
-verified drop-in transmitter; next step is fan contact.
+carry the command. Capture: `captures/rehearsal_sweep.sr`. This confirmed the captured waveform on the analyzer. Live testing later
+required the polarity correction linked above.
 
-## ESP32 replication plan
+## Original analyzer replication plan (superseded for the live fan)
 
 - LEDC timer at period 9934 µs (~100.66 Hz), inverted output (idle HIGH).
   13-entry lookup table of HIGH-time µs from the table above.
