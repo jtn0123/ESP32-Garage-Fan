@@ -369,7 +369,7 @@ part(
 C("C22", "4.7u", "V_RES", "GND", "battery")
 C("C23", "10u", "V_SYS", "GND", "battery")
 C("C24", "4.7u", "VBAT", "GND", "battery")
-R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # no charging until the firmware pulls it low
+R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # charger off whenever 3.3 V is up
 R("R27", "1M", "VBAT", "SENSE_BAT", "battery")
 R("R28", "1M", "SENSE_BAT", "GND", "battery")
 C("C25", "100n", "SENSE_BAT", "GND", "battery")

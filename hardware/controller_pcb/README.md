@@ -85,10 +85,21 @@ Things only you can check, most important first.
    rests on that nobody has measured. On the rig in use today, put a multimeter
    across + and − on the fan-side breakout, with the controller connected and
    running. Read it with the fan off, at speed 1 and at speed 12. The rig draws
-   about 110 mA, close to what this board will.
-   - 4.75 V or more at every speed: good.
-   - 4.5 to 4.75 V: it should work, with little to spare. Plan on fitting the battery.
-   - Under 4.5 V: do not order. The board might never start.
+   about 110 mA, close to what this board will. The answer decides whether you need
+   the battery, not whether to order: the rig already proves that this supply plus a
+   battery runs a controller, and its battery history puts the supply at about 4.2 V
+   or more.
+   - 4.75 V or more at every speed: comfortable without a battery.
+   - 4.4 to 4.75 V: should work without one, with little to spare.
+   - Under 4.4 V: fit the battery, as on the rig today. Also change R6 to 680 kΩ
+     (LCSC C25822) before ordering: the board then starts from about 0.2 V less.
+
+   With the probes there, **also read the signal wire**, D+ against −:
+   - Fan off: under about 0.06 V is good. More means that the fan pulls the line up, and
+     R17 may have to be smaller than 470 Ω (easy to swap by hand).
+   - Speed 12: about nine tenths of the 5 V reading, or more, is good. Less means the fan
+     loads the line, and this board would run it a little faster than the rig at
+     the same speed setting, which firmware can correct.
 
    Hold the probes so they cannot touch each other, and leave the wiring as it is.
 4. **Check every part in JLCPCB's placement preview.** JLCPCB draws parts from its
@@ -127,12 +138,15 @@ Things only you can check, most important first.
 - Turn on PCB assembly, top side. Upload `fab/bom_jlcpcb.csv` and
   `fab/cpl_jlcpcb.csv`.
 - Turn on **Confirm Parts Placement**, so that they send you their picture to
-  approve before anything is soldered. If they ask to add rails along the edges,
-  say yes: parts sit close to the right and bottom edges. The rails snap off.
+  approve before anything is soldered. If they ask to add rails, say yes, **on the
+  left and right edges only**. A rail along the bottom would be in the way of the fan
+  socket, which overhangs that edge. The rails snap off.
+- Things they may query, all intended: C20, C21, J4, J5 and J6 are left empty; J1
+  overhangs the edge; there are small open holes in the pads under U2, U3 and U9.
 - Economic or Standard assembly: take what their page allows. I could not confirm
   that Economic takes this parts list, and Standard costs more.
 - JLCPCB makes 5 bare boards minimum and will assemble 2 of them.
-- Parts cost about $25 per board. 16 of the 33 part types are outside
+- Parts cost about $25 per board. 16 of the 35 part types are outside
   JLCPCB's stocked "basic" set and carry a loading fee each. That fee is the
   largest part of the bill, so expect roughly $120–150 for two assembled
   boards before shipping and duty. That figure is my estimate, and their quote
@@ -146,7 +160,7 @@ Things only you can check, most important first.
 
 | Part | What to buy | Notes |
 | --- | --- | --- |
-| C20, C21 | Two **3.0 V** supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (for example VINATech VEC3R0105QG, 8 × 13 mm; check diameter and lead spacing on the listing). Two of the same, from one order. 2.7 V ones work too, but on USB-C the weaker of an unequal pair can go slightly over its rating | Bend the leads 90° and lay each one flat inside its outline. **The lead marked − goes to the round pad, + to the square pad.** Backwards destroys them |
+| C20, C21 | Two **3.0 V** supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (for example VINATech VEC3R0105QG, 8 × 13 mm; check diameter and lead spacing on the listing). Two of the same, from one order. 2.7 V ones work too, but on USB-C the weaker of an unequal pair can go slightly over its rating | Bend the leads 90° and lay each one flat inside its outline, touching the board: the wing's card socket ends about 1 mm above. **The lead marked − goes to the round pad, + to the square pad.** Backwards destroys them |
 | J4, J5 | 0.1 inch male pin header, 16 pins and 12 pins | Pins point up from the top of the board. Solder them with the wing plugged on so the rows stay square |
 | Standoffs | Six M2.5 × 11 mm, 5 mm hex, **threaded all the way through** (the Raspberry Pi HAT size) | A screw goes in from each end, so a hole that stops halfway will not do. Four hold the wing, two sit by the buttons. Measure the gap with the wing seated on the pins before buying. Use nylon for the two at the display's right-hand corners, beside the antenna |
 | Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 16.2 mm: **never longer**, up to 1 mm shorter is fine | Carry the two lights to the front of the case. Sand the cut ends flat, then polish them |
@@ -155,6 +169,8 @@ Things only you can check, most important first.
 | Glue, tape and a drill bit | Superglue or epoxy for the magnets, **clear epoxy** for the light rods, a little clear tape, and a 3.2 mm (or 1/8 inch) drill bit | The bit is for cleaning out the rod holes and tight screw holes, by hand |
 | Case screws | Six M2.5 × 10 mm pan head and six M2.5 × 10 mm flat head (countersunk, 90°), all black | Pan heads go in from the back, flat heads from the front, where black ones blend into the faceplate. **Of these, two pan heads and two flat heads must be nylon**, for the two right-hand holes of the display (beside the antenna); the other four of each can be steel |
 | Battery parts | A 1-cell pack, a JST S2B-PH-K socket (LCSC C173752), 0.5 mm foam tape, and six M2.5 × 12 mm pan-head screws (two of them nylon) in place of the 10 mm ones | Only if you want a battery; see "The battery" |
+| Sensor cable | The 4-pin JST-SH (STEMMA QT / Qwiic) cable and link the two sensor boards use today | It plugs straight into J3 |
+| Tools | Small Phillips (PH1) screwdriver, 2 mm drill bit for the sensor holder, fine saw and sandpaper for the rods, flush cutters, insulating (Kapton or electrical) tape | The driver's shaft must be under 5 mm thick for the battery base |
 | Magnets | Six discs for the case, 10 mm diameter × 3 mm thick, neodymium, grade N52 (N42 or N35 also work, with less grip) | They hold the case to steel; see "The case". Sold in packs of 20 to 60. Metric 10 × 3, not the 3/8 × 1/8 inch size, which is too thick for the pockets |
 | Sensor holder hardware | Two more of the same magnets, four M2.5 × 8 mm pan-head screws and two cable ties 2.5 mm wide | Only if you print the sensor holder; see "The sensor holder" |
 
@@ -167,7 +183,9 @@ with 3.3 F.
 Do this on USB-C first, not on the fan, and with no battery connected.
 
 1. Fit the supercapacitors and headers. Leave the wing off.
-2. Plug a USB-C charger into the service port. Nothing happens for about
+2. Plug a USB-C charger into the service port, with an ordinary cable of 1 m or less. A
+   long, thick USB-A to USB-C cable on a live charger can make the voltage jump as it goes
+   in, close to the 7 V that U2 is rated for. Nothing happens for about
    13 seconds while the reservoir fills. That is the design.
 3. With a multimeter, black lead on test pad **GND**: pad **VRES** climbs to about
    4.6 V, pad **EN** goes high as VRES passes 3.8 to 4.1 V, and pad **3V3** then
@@ -214,8 +232,9 @@ drifted down to 3.80 V.
 Three things do not depend on the firmware:
 
 - Charging is off until the firmware turns it on (R26). The one exception is
-  the last second or two of filling the reservoir, before the board has 3.3 V,
-  when the charger may pass its built-in 10 mA.
+  any time the 3.3 V is off while the reservoir is above about 4.5 V: the last second
+  or two of filling it, or a short on the sensor cable. The charger may then pass its
+  built-in 10 mA.
 - A temperature sensor on the board (TH1) stops charging near freezing and
   when hot. It measures the board, not the pack beneath it.
 - The charger cuts the battery off at 3.0 V. The pack's own protection board
@@ -341,8 +360,10 @@ restart the controller. Press them with a pen tip.
 Nylon by MJF (JLC3DP calls it PA12-HP), dyed black if offered, is the safe
 choice: no supports, and it tolerates screws and flexing. The thinnest parts
 are 1.0 mm, JLC3DP's smallest allowed wall for that nylon: the lip where the two
-halves meet, the wall behind the card slot and the sleeves round the light rods. Fits allow for its stated
-±0.3 mm.
+halves meet, the wall behind the card slot and the sleeves round the light rods. (A few edges beside the
+cable openings taper thinner; that is only cosmetic.) Fits allow for its stated
+±0.3 mm. If both halves come out large the lid can be snug: sand the outside of the base's
+thin lip until it drops on.
 
 Order the caps on their own, in the undyed grey or white: black caps in a black
 front are hard to find in a dim garage.
@@ -376,9 +397,11 @@ paint or a paint pen over the raised letters.
 
 1. Glue the six magnets into the round pockets in the base (superglue or
    epoxy, any way up) and let the glue set. The glue is what holds them down; the
-   board above only stops a loose one from getting out.
+   board above only stops a loose one from getting out. Then stick a piece of insulating
+   tape over each magnet: they are bare metal, 2 mm below the board's solder joints.
 2. Lay the board in the base. From the back, put the six 10 mm screws up
-   through the base and the board into the six standoffs. The one at the lower right
+   through the base and the board into the six standoffs. The board is loose until the first
+   screw bites: stand the base on its edge and hold that standoff with a finger. The one at the lower right
    sits close to the wall: turn a flat side of it to the wall. A hole that printed
    tight opens up with the 3.2 mm drill, by hand.
 3. Plug the wing onto its pins. It rests on four of the standoffs.
@@ -437,8 +460,10 @@ plus `case_battery_shield.stl`. The lid and buttons are the same.
 3. Lay the shield on the shoulders of the four corner posts, pegs up, with its
    notch toward the cable end. It keeps the solder points under the board off
    the pack. Do not leave it out.
-4. Bring the wires up through the notch, plug them into J6, and lower the board
-   on. No wire may be trapped under a post or a peg.
+4. Bring the wires up through the notch and plug them into J6 while you hold the board
+   above the base, then lower it on. With a long pack the wires cannot pass under
+   the socket: lead them round its side, in the space between the shield and the case's
+   cable end. No wire may be trapped under a post or a peg.
 5. Use 12 mm screws from the back, not 10 mm. The screw heads sit 11 mm deep,
    so the screwdriver's shaft must be under 5 mm thick.
 
@@ -474,7 +499,7 @@ nearest solder pin, and 0.5 mm from the long pack to the socket above its end. T
 proves the drawing agrees with itself, not that a print fits: the wing's shape is
 from Adafruit's file, the connectors are drawn from their footprints, the cable
 openings are sized for ordinary moulded plugs (16.5 × 9.5 mm for the fan plug, 12.8 ×
-7 mm for USB-C, both with rounded corners), and printed parts come out up to 0.3 mm
+7 mm for USB-C, both with 1.5 mm rounded corners), and printed parts come out up to 0.3 mm
 off. Things to try on the first print: that the fan's own plug fits its opening, that
 the buttons click without sticking, and that the display sits centred in the window.
 A file or a drill fixes small misses.
