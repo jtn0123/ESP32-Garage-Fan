@@ -55,7 +55,9 @@ class OrderFiles(unittest.TestCase):
         ):
             with self.subTest(edit=after):
                 self.reject_edit(bom, before, after, order.check_order, error)
-        self.reject_edit(cpl, b"mm,", b"in,", order.check_order, "CPL mismatch")
+        for before, after in ((b"mm,", b"in,"), (b"mm,Top", b"in,Top")):
+            with self.subTest(edit=after):
+                self.reject_edit(cpl, before, after, order.check_order, "CPL mismatch")
 
     def test_missing_or_shifted_windows(self):
         for ext, ref, pin in (".gtp", "U3", ""), (".gbs", "J6", "1"), (".gts", "J2", "B1"):

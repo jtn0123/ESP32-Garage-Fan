@@ -104,6 +104,11 @@ def check_bom(fitted):
     require(not by_code, f"Missing BOM codes {sorted(by_code)}")
 
 
+def placement_mm(value):
+    require(value and value.endswith("mm"), "CPL mismatch: expected millimetres")
+    return float(value.removesuffix("mm"))
+
+
 def check_order():
     names = {p.name for p in PLOTS.iterdir()}
     with zipfile.ZipFile(FAB / "fan_controller_gerbers.zip") as archive:
@@ -139,13 +144,7 @@ def check_order():
     require(len(fitted) == len(pos) == len(parts), "BOM or placement count mismatch")
     require(
         {p["Designator"] for p in pos} == set(parts)
-        and all(
-            None not in p
-            and p["Layer"] == "Top"
-            and p["Mid X"].endswith("mm")
-            and p["Mid Y"].endswith("mm")
-            for p in pos
-        ),
+        and all(None not in p and p["Layer"] == "Top" for p in pos),
         "CPL mismatch",
     )
     # Compare the independently placed board positions to the final CPL,
@@ -156,9 +155,7 @@ def check_order():
         turn, dx, dy = gen_fab.JLC_FIX.get(parts[ref], (0, 0, 0))
         z = complex(dx, dy) * complex(math.cos(math.radians(angle)), math.sin(math.radians(angle)))
         want = complex(L.OX + x, -L.OY - y) + z
-        got = complex(
-            float(row["Mid X"].removesuffix("mm")), float(row["Mid Y"].removesuffix("mm"))
-        )
+        got = complex(placement_mm(row["Mid X"]), placement_mm(row["Mid Y"]))
         require(
             abs(got - want) < 0.0008 and float(row["Rotation"]) == (angle + turn) % 360,
             f"Wrong assembly position or angle for {ref}",
