@@ -58,7 +58,7 @@ what they are for:
 | J1 FAN ONLY / NOT USB | Fan socket |
 | J2 USB-C, J3 SENSORS, DISPLAY | Service port, sensor socket, the display's pin rows (J4, J5) |
 | FAN, AIR | The two lights (D3, D5) |
-| J6 BAT, + and − | Battery socket, soldered on the underside. The underside repeats + and − in larger print |
+| J6 BAT, + and − | Battery socket, soldered on the underside. The underside repeats + and −, and spells out the battery type |
 | GND, 3V3, VRES, EN, VBAT | Test pads, each named straight above: ground, 3.3 V, reservoir voltage, converter enable, battery voltage |
 | FAN 5V, PWM, D- | Test pads: the fan's 5 V and its two signal lines |
 | TX, RX, IO18 | Test pads: serial port and the spare pin |
@@ -128,9 +128,8 @@ Things only you can check, most important first.
    off its pads.
 5. **The barometer is about $12** of the parts cost. If it is out of stock, untick U6: the firmware already
    runs without a barometer.
-6. **Stock moves.** Every part was in stock on 2026-12-25, and C19666
-   (C22, C24, added a day later) is a common part LCSC lists in the hundred thousands. The scarcest are the
-   fan socket (570) and the start-up comparator U4 (672). Rev A's comparator,
+6. **Stock moves.** Every part was in stock on 2026-12-26. The scarcest are the
+   fan socket (566) and the start-up comparator U4 (670). Rev A's comparator,
    a TLV3012B, had fallen to 2, which is why rev B uses a TLV3011B with a
    transistor. JLCPCB's order page flags anything out of stock.
 
@@ -148,13 +147,16 @@ Things only you can check, most important first.
   (U6) as "Standard Only".
 - Standard needs edge rails and a board of at least 70 × 70 mm, and this one is
   69 × 61.5. Let JLCPCB add the rails and put this in the order remark: **"Rails on the
-  left, right and top edges only, the top one at least 9 mm wide. No rail on the bottom
-  edge: J1 overhangs it."** The rails arrive attached and snap off. If they insist on a
+  left, right and top edges only, the top one at least 9 mm wide, joined by mouse bites
+  (stamp holes), not V-cut. No mouse bites along U1's edge. No rail on the bottom
+  edge: J1 overhangs it."** A scored line would run along the processor module's edge. The
+  rails arrive attached and snap off. File the stubs flush: the case leaves 0.5 mm round
+  the board. If they insist on a
   bottom rail, untick J1 and solder it yourself (LCSC C46407).
 - Things they may query, all intended: C20, C21, J4, J5 and J6 are left empty; J1
   overhangs the edge; there are small open holes in the pads under U2, U3 and U9.
 - JLCPCB makes 5 bare boards minimum and will assemble 2 of them.
-- Parts cost about $25 per board. 16 of the 36 part types are outside
+- Parts cost about $25 per board. 16 of the 37 part types are outside
   JLCPCB's stocked "basic" set and carry a loading fee each. That fee is the
   largest part of the bill, so expect roughly $120–150 for two assembled
   boards before shipping and duty. That figure is my estimate, and their quote
@@ -169,7 +171,7 @@ Things only you can check, most important first.
 | Part | What to buy | Notes |
 | --- | --- | --- |
 | C20, C21 | Two **3.0 V** supercapacitors, 1 F, 8 mm diameter, 3.5 mm lead spacing, up to 22 mm long, low resistance (0.4 Ω DC or less each; for example VINATech VEC3R0105QG, 8 × 13 mm; check diameter and lead spacing on the listing). Two of the same, from one order. 2.7 V ones work too, but on USB-C the weaker of an unequal pair can go slightly over its rating | Bend the leads 90° and lay each one flat inside its outline, touching the board: the wing's card socket ends about 1 mm above. **The lead marked − goes to the round pad, + to the square pad**, which has a + printed beside it. Backwards destroys them, and a meter will not show it at first: look at both before soldering |
-| J4, J5 | 0.1 inch male pin header, 16 pins and 12 pins | Pins point up from the top of the board. Solder them with the wing plugged on so the rows stay square |
+| J4, J5 | 0.1 inch male pin header, 16 pins and 12 pins | Pins point up from the top of the board. Solder them with the wing plugged on so the rows stay square. The wing has double rows of sockets: the pins go in the inner row on each side |
 | Standoffs | Six M2.5 × 11 mm, 5 mm hex, **threaded all the way through** (the Raspberry Pi HAT size) | A screw goes in from each end, so a hole that stops halfway will not do. Four hold the wing, two sit by the buttons. Measure the gap with the wing seated on the pins before buying. Use nylon for the two at the display's right-hand corners, beside the antenna |
 | Light rods | Clear acrylic rod, 3 mm diameter, two pieces cut to 16.2 mm: **never longer**, up to 1 mm shorter is fine | Carry the two lights to the front of the case. Sand the cut ends flat, then polish them |
 | Window pane | Clear polycarbonate or PET sheet, 0.5 mm thick, cut to 53.4 × 28.6 mm (up to 0.5 mm less is fine, more is not) | Keeps dust off the display. Scissors cut it |
@@ -190,18 +192,34 @@ with 3.3 F.
 
 Do this on USB-C first, not on the fan, and with no battery connected.
 
-1. Fit the supercapacitors and headers. Leave the wing off.
-2. Plug a USB-C charger into the service port. Nothing happens for about
+1. Fit the supercapacitors and headers. Leave the wing and the sensor cable off, so that
+   a wrong 3.3 V could not reach them. With nothing plugged in, measure from each end
+   of D2 to GND. The striped end must not stay under about 10 Ω. The other end reads about
+   390 Ω, also while you press on the USB-C socket. A reading near 0 is a short: do not
+   power it.
+2. Plug the service port into a computer, or a small charger marked 1 A or less. A bigger
+   one can overheat D2 if something is shorted. Nothing happens for about
    13 seconds while the reservoir fills. That is the design.
 3. With a multimeter, black lead on test pad **GND**: pad **VRES** climbs to about
    4.5 to 4.9 V, pad **EN** goes high as VRES passes 3.8 to 4.1 V, and pad **3V3** then
-   reads 3.3 V.
+   reads 3.2 to 3.4 V. Outside that, unplug. Three more readings, each for a
+   fault that would otherwise stay hidden:
+   - From empty, VRES must take **at least 7 seconds** to pass 3.8 V (25 seconds with 3.3 F
+     parts). Faster means the current limit
+     is not working (R2 or U2): do not connect the fan.
+   - Pad **FAN 5V** must read under 0.5 V. More means that D1 is letting USB power through to the
+     fan's socket.
+   - Leave it powered for a day (three with 3.3 F parts), then measure the joint between
+     the two supercapacitors (C20's round pad): half of VRES, within 0.3 V. If not, one of
+     them is bad or backwards. Sooner than that, a good pair can still be uneven.
 4. **Stop here until the firmware has been moved to this board** (see the brief). A blank
    board holds the fan off. Today's firmware with only its pin numbers changed is not
    enough. When it is ready: plug the board into a computer, wait until 3V3 reads
    3.3 V, hold BOOT, tap RESET and flash, then tap RESET again.
-5. Only then connect the fan. **The fan's cable goes in the socket marked FAN
-   ONLY and never into a computer.**
+5. Only then **unplug USB-C** and connect the fan. **The fan's cable goes in the socket marked
+   FAN ONLY and never into a computer.** On the fan alone, the unstriped end of D2 must read
+   under 0.8 V (about 0.4 V is normal). More means that the fan's 5 V reaches the USB-C socket.
+6. Pull the plug before fitting the wing or the sensor cable.
 
 If 3V3 stays at 0, find where it stops:
 
@@ -214,9 +232,19 @@ If 3V3 stays at 0, find where it stops:
 
 VBAT may read anything from 0 to 4.2 V with no battery fitted. That is not a fault.
 
-**Before soldering on a board that has been powered**, unplug it and hold a 100 Ω
-resistor across VRES and GND for two minutes. Left alone, the supercapacitors take about
-8 hours to run down. Do not short them with a screwdriver.
+**Before soldering on a board that has been powered**, unplug the fan, USB-C and any
+battery, and hold a 100 Ω resistor between C20's **+** lead and C21's **−** lead until VRES reads
+below 0.5 V: about two minutes with 1 F parts, six or more with 3.3 F. Do not use the test
+pads for this: 3V3 lies between VRES and GND, and a slip would put 4.6 V on it. Left alone,
+the supercapacitors take well over 8 hours to run down. Do not short them with a screwdriver.
+
+**After soldering, do not wash or wipe the board with alcohol.** A wipe spreads flux in a thin
+film that conducts a little when damp, and the barometer (U6) must not get wet. Flux left
+where it is does no harm. Use solder with its own no-clean flux, and no extra.
+
+**To restart the board completely**, without a battery, unplug it until pad 3V3 reads 0: about 30
+seconds, a minute if the processor hangs, three or more with 3.3 F parts. A shorter unplug
+does nothing, because the reservoir carries it. With a battery, use RESET.
 
 If the board starts, runs a few seconds and restarts in a loop while on the
 fan, the board is drawing more than the limiter passes. A battery carries it
@@ -265,6 +293,14 @@ Three things do not depend on the firmware:
 **The firmware for this is not written, so do not fit a battery yet.** It would run
 the board but never charge.
 
+**Test the charger before the first battery.** With no battery, on USB-C and with 3V3 up, hold
+RESET down, hold a 10 kΩ resistor between pads VBAT and GND and measure across it. It must
+read under 0.2 V. More means a bad solder joint at U9, and that board could overcharge a
+battery with nothing but the pack's own protection to stop it: never fit one to it. This
+does not find every bad joint. If U9's input pin is open the reading is good all the same,
+and only the firmware can tell, by asking the charger whether it sees its input. That check has to
+exist before a battery goes in.
+
 **Pack age.** Write the date on the pack. Look at it once a year and replace it after
 about three: a pouch cell kept nearly full in a warm garage swells in the end. The board
 has no fuse of its own, so the pack's built-in protection is the only thing that
@@ -277,7 +313,7 @@ little circuit board included. Either of these fits the deep base:
 | Way round | At most | For example |
 | --- | --- | --- |
 | Across the case | 44.5 × 38 × 6.5 mm | Most 700 mAh packs: 603040 (about 40 × 30 × 6 mm) |
-| Standing, wires toward the cable end | 51.5 × 35 × 6.5 mm | Most 1000 to 1200 mAh packs: 603450 (50 to 51.5 × 34 × 6 mm; some run to 52, so measure), and 503048 |
+| Standing, wires toward the cable end | 51.5 × 35 × 6 mm | Most 1000 to 1200 mAh packs: 603450 (50 to 51.5 × 34 × 6 mm; some run to 52, so measure). Also a 503048 (about 750 mAh) |
 
 6 mm or thinner leaves about 1 mm for swelling. Packs of the same capacity come
 in other shapes: 7.4 and 8 mm thick ones do not fit. A 3000 mAh pack works
@@ -294,10 +330,17 @@ running, so:
 2. Measure the pack's plug, then plug it in.
 3. Measure pad **VBAT** against **GND**. It should read the pack's voltage. If it
    reads about 0, unplug the pack: it is backwards or flat.
+4. Unplug the pack again. From now on **connect the fan first, wait 15 seconds, then plug in
+   the pack**. Plugged into a dead board, the contacts can bounce and leave the processor
+   stuck; RESET clears that.
+
+**Taking the fan out of use for a month or more? Unplug the pack.** Even when switched off, the
+board draws about 0.02 mA. That runs a flat pack down past the point where it can be used again.
 
 **Fitting it.** Solder the socket on the underside, with its mouth facing the
 middle of the board. Its joints on the top side are 1.2 mm from the pads of RST and BOOT:
-use a fine tip, and look for solder bridges before powering up. Case steps are in "With a battery" below.
+use a fine tip, and look for solder bridges before powering up. With a meter, neither
+button's pads may read near 0 Ω to GND unless you press it. Case steps are in "With a battery" below.
 
 **Good to know.**
 
@@ -330,7 +373,7 @@ file has the same geometry in 3D.
 | Fan socket (USB-A) | centred at x 8.8 on the bottom edge | 14.4 wide, 7.0 tall, sticks out 1.0 past the edge. Cable leaves downward |
 | Sensor socket (JST-SH) | centred at x 45.5 on the bottom edge | Cable leaves downward |
 | Service USB-C | centred at x 57.8 on the bottom edge | 9 wide, 3.3 tall |
-| Antenna | right edge, y 1.5–43 | No metal, screws or wiring beside or over this strip |
+| Antenna | right edge, y 0–43 | No metal, screws or wiring beside or over this strip |
 | Barometer | (65.6, 47.7) | Give it a vent to outside air, away from the warm centre of the board (the case has three slots beside it) |
 
 The battery socket hangs 5 mm below the board at x 30–36, y 45.5–53. Without a
@@ -341,9 +384,9 @@ underside about 11, display glass about 13.7 (an assumption: measure it, see "Be
 through-hole pin ends. The wing's microSD socket hangs about 1.9 mm below the
 wing, which leaves roughly 1 mm above supercapacitor C21.
 
-The 3D shapes in `3d/` are plain blocks at datasheet sizes. The supercapacitors
-are drawn 20 mm long, the longest that suits the outline; a 1 F part is
-shorter. The wing's shape is from Adafruit's board file, not a measured wing.
+The 3D shapes in `3d/` are plain blocks at datasheet sizes. The supercapacitors are drawn 20
+mm long; a 1 F part is shorter, and the outline on the board takes up to 22 mm. The wing's
+shape is from Adafruit's board file, not a measured wing.
 
 ## The lights
 
@@ -364,7 +407,7 @@ nothing back.
 
 Two printed shells, a thin faceplate and six loose button caps (four long, two
 short), 74.6 × 67.1 × 25.4 mm (35.9 mm deep with the battery base), plus two tongues
-that stick out 11 mm at the cable end. It hangs on steel by six magnets sealed
+that stick out 10 and 11 mm at the cable end. It hangs on steel by six magnets sealed
 inside the back. Indoor use only: a clear pane keeps dust off the display, but
 nothing is sealed against water.
 
@@ -384,15 +427,15 @@ BOOT does nothing by itself; hold it and tap RST to put the board in flashing
 mode. Both caps sit 1 mm below the front so a hand reaching for − does not
 restart the controller. Press them with a pen tip.
 
-**Printing.** Upload `case_base.stl`, `case_lid.stl`, `case_button.stl`
-(quantity 4) and `case_button_short.stl` (quantity 2) to JLC3DP or any print service, in millimetres.
-Nylon by MJF (JLC3DP calls it PA12-HP), dyed black if offered, is the safe
-choice: no supports, and it tolerates screws and flexing. The thinnest parts
-are 1.0 mm, JLC3DP's smallest allowed wall for that nylon: the lip where the two
-halves meet, the wall behind the card slot and the sleeves round the light rods. (A few edges beside the
-cable openings taper thinner; that is only cosmetic.) Fits allow for its stated
-±0.3 mm. If both halves come out large the lid can be snug: sand the outside of the base's
-thin lip until it drops on.
+**Printing.** Upload `case_base.stl`, `case_lid.stl`, `case_button.stl` (quantity 4) and
+`case_button_short.stl` (quantity 2) to JLC3DP or any print service, in millimetres. Nylon
+by MJF (JLC3DP calls it PA12-HP), dyed black if offered, is the safe choice: no supports,
+and it tolerates screws and flexing. The thinnest parts are 1.0 mm, JLC3DP's smallest
+allowed wall for that nylon: the lip where the two halves meet, the wall behind the card
+slot and the sleeves round the light rods. (A few edges beside the cable openings taper
+thinner; that is only cosmetic.) Fits allow for its stated ±0.3 mm on one part; two parts
+off in opposite directions can still bind, so try them first. If both halves come out large
+the lid can be snug: sand the outside of the base's thin lip until it drops on.
 
 Order the caps on their own, in the undyed grey or white: black caps in a black
 front are hard to find in a dim garage.
@@ -445,7 +488,9 @@ paint or a paint pen over the raised letters.
    crack it off the board. Now push each one up its dark
    sleeve until about 5 mm still sticks out, put a thin smear of clear epoxy round the
    side of that last bit, and push it home with something blunt and flat until its far
-   end is level with the front of the faceplate. Wipe off what the sleeve scrapes away.
+   end is level with the front of the faceplate. Judge that by eye or with a fingertip, not
+   by pushing until the rod meets the table: the raised letters hold the faceplate 0.8 mm
+   up, so the rod would stick out. Wipe off what the sleeve scrapes away.
    The glue must hold the rod to the sleeve only. **None on the faceplate**, or it can
    never come off again. **Leave the lid lying still until the epoxy is hard**, or the
    rods slide.
@@ -516,22 +561,21 @@ edge.
 - If you hear the button caps buzz when the fan runs, move the case off the fan's own
   frame to something that does not shake.
 - The magnets are placed at least 10 mm from the antenna and from the power
-  converter's coil, and clear of every solder joint.
+  converter's coil, and none is under a solder joint.
 
-**What was and was not checked.** `./case.sh` intersects every case part with the 3D
-model of the assembled board and reports no overlap; the tightest gaps are 1.2 mm
-over the display glass and 2.1 mm beside it, 0.5 mm around the board edge, 1.0 mm
-between the lid and the USB-C socket, and 0.5 mm between a magnet pocket's rim and a
-header pin's tail. The battery version is checked the same way with the largest pack
-of each shape: 0.6 mm from the pack to the shield, 2.2 mm from the shield to the
-nearest solder pin, and 0.5 mm from the long pack to the socket above its end. That
-proves the drawing agrees with itself, not that a print fits: the wing's shape is
-from Adafruit's file, the connectors are drawn from their footprints, the cable
-openings are sized for ordinary moulded plugs (16.5 × 9.5 mm for the fan plug, 12.8 ×
-7 mm for USB-C, both with 1.5 mm rounded corners), and printed parts come out up to 0.3 mm
-off. Things to try on the first print: that the fan's own plug fits its opening, that
-the buttons click without sticking, and that the display sits centred in the window.
-A file or a drill fixes small misses.
+**What was and was not checked.** `./case.sh` intersects every case part with the 3D model
+of the assembled board and reports no overlap; the tightest gaps are 1.2 mm over the display
+glass and 2.1 mm beside it, 0.5 mm around the board edge, 1.0 mm between the lid and the
+USB-C socket. The magnet pockets' rims are cut lower where the display's pin tails hang over
+them. The battery version is checked the same way with the largest pack of each shape: 0.6
+mm from the pack to the shield, 2.2 mm from the shield to the nearest solder pin, and 0.5 mm
+from the long pack to the socket above its end. That proves the drawing agrees with itself,
+not that a print fits: the wing's shape is from Adafruit's file, the connectors are drawn
+from their footprints, the cable openings are sized for ordinary moulded plugs (16.5 × 9.5
+mm for the fan plug, 13.4 × 7.6 mm for USB-C, with corners rounded by 1.5 and 1.2 mm), and
+printed parts come out up to 0.3 mm off. Things to try on the first print: that the fan's
+own plug fits its opening, that the buttons click without sticking, and that the display
+sits centred in the window. A file or a drill fixes small misses.
 
 ## The sensor holder
 
@@ -578,7 +622,7 @@ smaller piece of steel or off the edge of it.
   schematic. 7 warnings remain, all "silkscreen clipped by board edge": the
   drawn outlines of the two sockets and the module hang over the edge because
   the parts do. Nothing is lost.
-- 106 parts; 84 fitted by the factory, 4 by you, plus the battery socket if you
+- 107 parts; 85 fitted by the factory, 4 by you, plus the battery socket if you
   want it. The rest are test pads and mounting holes.
 
 - Wiring rebuilt from the order files alone (Gerbers, drill file, parts list, placement
@@ -590,7 +634,8 @@ smaller piece of steel or off the edge of it.
 
 What the checks do not prove: that the power stage starts on your fan, that
 the charger behaves as its datasheet says, that
-the fan accepts the new driver's signal level, that the antenna performs, or
+the fan accepts the new driver's signal level (its chip, U5, is specified for 4.5 V and up,
+so with a lower fan supply it works outside its datasheet), that the antenna performs, or
 that every part arrives turned the right way. The pads
 of every chip, socket, diode, light and button were laid over JLCPCB's own library
 drawing for that part number, at the position and angle in the placement file, and
@@ -599,7 +644,8 @@ library drawing. The footprints are KiCad's stock ones, except the
 charger's (U9) and the two lights' (D3, D5), drawn from the land patterns in
 their datasheets, the fan socket's (J1), which is KiCad's with the two shell
 holes moved to where the ordered part has its tabs, and the battery socket's (J6),
-which is KiCad's with 0.8 mm holes in place of 0.75, for easier fitting by hand.
+which is KiCad's with 0.8 mm holes in place of 0.75, for easier fitting by hand, and the
+supercapacitors' (C20, C21), drawn for a part lying flat.
 
 ## Regenerating
 
@@ -641,8 +687,11 @@ K=/opt/homebrew/Caskroom/kicad/10.0.7/KiCad/KiCad.app/Contents
   plane and layer 3 an unbroken 3.3 V plane.
 - Freerouting's polishing pass is switched off because it never
   ends on this board.
-- One track (EN, beside J6) was moved about 1 mm by hand after routing, to
+- One track (the module's EN, the RESET net, beside J6) was moved about 1 mm by hand after routing, to
   leave the battery socket's ground pin its full copper. If a reroute reports
   "starved thermal" at J6, do the same.
+- The two sensor wires (SDA, SCL) were moved to the bottom layer where they pass J2, by hand
+  after routing. The socket's metal shell lies flat on the board there. A keep-out in
+  `gen_pcb.py` now stops the router from using that spot.
 - The connections laid by hand (the converter's power loop, its ground and its
   voltage-sensing pair, the charger's power pins, the USB-C data links) are in `preroute()` in `tools/gen_pcb.py`.

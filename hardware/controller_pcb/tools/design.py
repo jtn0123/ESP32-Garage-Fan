@@ -21,8 +21,9 @@ TP = "TestPoint:TestPoint_Pad_D1.5mm"
 HOLE = "MountingHole:MountingHole_2.7mm_M2.5"
 
 # LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17
-# (the battery parts and the lights 2026-12-25).
+# (the battery parts and the lights 2026-12-25; the whole list again 2026-12-26).
 R_LCSC = {
+    "390": "C23151",
     "470": "C23179",
     "1k": "C21190",
     "4.7k": "C23162",
@@ -155,6 +156,11 @@ part(
 )
 R("R14", "5.1k", "CC1", "GND", "usbc")
 R("R15", "5.1k", "CC2", "GND", "usbc")
+# Bleed. While the fan powers the board, two currents reach the empty socket's power pin: D2's
+# leakage, and about 1 mA from the module's own 2.2 k pull-up on D+, through U7. A USB-C port
+# waits for less than 0.8 V there before it switches on. 390 R holds it near 0.4 V; the 1 k
+# first drawn left 0.8 V or more. It takes 13 mA and 64 mW from USB-C while that is plugged in.
+R("R35", "390", "USBC_VBUS", "GND", "usbc")
 part(
     "D2",
     "Device:D_Schottky",
@@ -189,10 +195,11 @@ part(
 # Plugging in a live cable makes its inductance ring with C1, and U2 is rated for 7 V at
 # most. R34 damps that: by simulation the peak drops from as much as 7.6 V (2 m of heavy
 # USB-A to USB-C cable) to 5.3 V. It carries no supply current, only C1's. 0805, to take
-# the pulse. C2 stays directly on the input, for U2.
+# the pulse. C2 sits directly on the input. It is 4.7 uF because, with C1 behind R34, a
+# short on U2's output would otherwise lift this node past 7 V as U2 trips.
 C("C1", "22u", "VIN_OR", "C1_LEG", "power")
 part("R34", "Device:R", "1R", R0805, "C25271", {"1": "GND", "2": "C1_LEG"}, "power")
-C("C2", "100n", "VIN_OR", "GND", "power")
+C("C2", "4.7u", "VIN_OR", "GND", "power")
 R("R2", "180k", "ILIM", "GND", "power")  # 129/150/174 mA min/typ/max
 # Two 3.0 V supercaps in series, hand-soldered, lying flat. They share up to 5.0 V, and
 # unevenly if one is smaller, which could pass 2.7 V. 8 mm dia, 3.5 mm
@@ -243,7 +250,8 @@ part(
     "power",
     at=(20.32, 38.1),
 )
-R("R25", "1M", "V_SYS", "EN_N", "power")
+# 100 k, not more: a damp flux film across U4's pins must not be able to pull EN_N low.
+R("R25", "100k", "V_SYS", "EN_N", "power")
 C("C7", "100n", "V_SYS", "GND", "power")
 R("R5", "1M", "V_SYS", "EN_SENSE", "power")
 R("R6", "620k", "EN_SENSE", "GND", "power")
@@ -375,7 +383,8 @@ part(
 C("C22", "4.7u", "V_RES", "GND", "battery")
 C("C23", "10u", "V_SYS", "GND", "battery")
 C("C24", "4.7u", "VBAT", "GND", "battery")
-R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # charger off until the firmware pulls it low
+# Charger off until the firmware pulls this low. It holds only while the 3.3 V is up.
+R("R26", "100k", "+3V3", "CHG_OFF", "battery")
 R("R27", "1M", "VBAT", "SENSE_BAT", "battery")
 R("R28", "1M", "SENSE_BAT", "GND", "battery")
 C("C25", "100n", "SENSE_BAT", "GND", "battery")
@@ -451,8 +460,9 @@ C("C17", "100n", "SENSE_RES", "GND", "mcu")
 # ---------------------------------------------------------------- lights
 # Two three-colour LEDs: status (D3, named FAN) and air quality (D5). Each colour has its own
 # pin, which lights it when LOW, so both stay dark until the firmware drives them.
-# The datasheet gives green and blue 2.6 to 3.4 V at 20 mA only. At the 1 mA they get here
-# they need less, so 3.3 V is enough; a high one would be a little dimmer.
+# The datasheet gives green and blue 2.6 to 3.4 V at 20 mA only. At the 1 to 2 mA they get
+# here they need less, so 3.3 V is enough; a high one would be a little dimmer. Red gets
+# about 3 mA.
 # One-wire "smart" LEDs would not do: their datasheets want 3.5 to 4.5 V.
 # D5 shows green, amber and red, so its blue is left out.
 R("R23", "470", "STATUS_R", "STATUS_RK", "lights")

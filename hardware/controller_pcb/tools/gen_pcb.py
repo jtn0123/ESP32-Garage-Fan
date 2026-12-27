@@ -115,7 +115,10 @@ def zone(board, box, layer, net=None, keepout=False, name="", block_pour=True):
         o.Append(mm(L.OX + x), mm(L.OY + y))
     if keepout:
         z.SetIsRuleArea(True)
-        z.SetLayerSet(pcbnew.LSET.AllCuMask(4))
+        if layer is None:
+            z.SetLayerSet(pcbnew.LSET.AllCuMask(4))
+        else:
+            z.SetLayer(layer)
         z.SetDoNotAllowZoneFills(block_pour)
         z.SetDoNotAllowTracks(True)
         z.SetDoNotAllowVias(True)
@@ -133,6 +136,11 @@ def zone(board, box, layer, net=None, keepout=False, name="", block_pour=True):
     z.SetZoneName(name)
     board.Add(z)
     return z
+
+
+def pour_box():
+    m = L.POUR_MARGIN
+    return (L.LEFT + m, L.TOP + m, L.RIGHT - m, L.BOTTOM - m)
 
 
 def pad_xy(board, ref, number):
@@ -454,10 +462,12 @@ def place():
             elif pad.GetNumber():
                 raise SystemExit(f"{ref}: pad {pad.GetNumber()} is not in the netlist")
     outline(board)
-    full = (L.LEFT, L.TOP, L.RIGHT, L.BOTTOM)
+    full = pour_box()
     zone(board, L.ANTENNA_KEEPOUT, None, keepout=True, name="antenna")
+    shell = "under the USB-C shell"
+    zone(board, L.USBC_SHELL, pcbnew.F_Cu, keepout=True, name=shell, block_pour=False)
     # The autorouter only keeps its normal spacing from the board edge, so fence
-    # a strip along each edge off from tracks and vias (pours pull back by rule).
+    # a strip along each edge off from tracks and vias.
     m = L.EDGE_MARGIN
     for i, box in enumerate(
         (
@@ -547,7 +557,7 @@ def finish():
     preroute(board)
     widen(board)
     gnd = board.FindNet("/GND")
-    full = (L.LEFT, L.TOP, L.RIGHT, L.BOTTOM)
+    full = pour_box()
     have = {z.GetZoneName() for z in board.Zones()}
     for layer, name in ((pcbnew.F_Cu, "GND top"), (pcbnew.B_Cu, "GND bottom")):
         if name not in have:

@@ -74,7 +74,9 @@ under 200 mA and the planned charge rate is low.
 ## The working rig and this board, side by side
 
 The rig (Feather, shifter, battery) runs the fan every day, so what it has in common with
-the board is proven. `docs/HARDWARE.md` has its wiring.
+the board is proven. `docs/HARDWARE.md` has its wiring. (`PROTOCOL.md` says off is HIGH.
+That is the original wall controller; on the rig the fan follows the HIGH part, so off is
+LOW. See "The polarity gotcha" in `HARDWARE.md`.)
 
 | | Rig in use | This board | Proven? |
 | --- | --- | --- | --- |
@@ -87,7 +89,7 @@ the board is proven. `docs/HARDWARE.md` has its wiring.
 ## The board as built
 
 69 × 61.5 mm, four layers. All parts are on top except the optional battery
-socket. 106 parts on the schematic, test pads and holes included; the factory fits 84, four are soldered by
+socket. 107 parts on the schematic, test pads and holes included; the factory fits 85, four are soldered by
 hand, and the battery socket is a fifth if wanted.
 
 ### Processor
@@ -134,7 +136,11 @@ port before it runs on this board** (below).
 
 Fan 5 V → Schottky diode → current limit → supercapacitor reservoir →
 charger's power path → buck-boost converter → 3.3 V. The service USB-C feeds the same point through
-its own diode, so the two 5 V supplies never meet.
+its own diode, so the two 5 V supplies never meet. R1 (1 kΩ) and R35 (390 Ω) drain the input
+that is not in use, so that a leaking diode cannot make an empty socket look live. A USB-C
+port may refuse to switch on if it finds 0.8 V or more there. R35 has more to drain: the
+module pulls USB D+ up to 3.3 V through 2.2 kΩ, and U7 passes that on to the power pin. With the
+1 kΩ first drawn, the empty socket sat at 0.8 to 1.0 V by simulation; with 390 Ω, about 0.4 to 0.5 V.
 
 - **Current limit** (TPS2553): 150 mA nominal, 129–174 mA across tolerance.
   The board, the reservoir and the battery together can never draw more than
@@ -165,8 +171,12 @@ its own diode, so the two 5 V supplies never meet.
 - **Input capacitor** (C1, 22 µF) with a 1 Ω damping resistor (R34) in its ground leg.
   Plugging in a live cable makes the cable's inductance ring with C1, and the limiter is
   rated for 7 V at most. By simulation the peak without R34 reaches 7.1 V with 1 m of
-  heavy cable and 7.6 V with 2 m; with it, 5.3 V. It carries no supply current, so it
-  costs no voltage.
+  heavy cable and 7.6 V with 2 m; with it, 5.3 to 6.4 V, depending on what is assumed
+  about the cable. It carries no supply current, so it
+  costs no voltage. C2 (4.7 µF) sits directly on the input for the opposite case: a short on
+  the limiter's output while USB-C is plugged in. The limiter trips, the cable's inductance
+  has nowhere else to put its current, and with the 100 nF first drawn the input could pass
+  9 V. With 4.7 µF it stays near 5.6 V in a typical case and reaches about 7.1 V in the very worst.
 - The firmware can read the fan's 5 V and the reservoir voltage.
 
 The board should draw about 0.4 W, near 90 mA from the fan. That is an
@@ -273,7 +283,8 @@ None of it is started.
   - During an update, pause whenever GPIO 2 falls below about 3.6 V and go on when it
     has recovered. Do not refresh the display or write the card at the same time.
 - Button handling, kept consistent with the web controls and MQTT state, and
-  never delayed by an e-ink refresh.
+  never delayed by an e-ink refresh. Ignore a button that is already down at boot, so that a
+  cap stuck in the case cannot walk the fan to full speed.
 - Hold the fan line off when the fan's power returns. With a battery the
   controller is already running when the plug is switched on, which is how the
   August cycling began. Watch the fan 5 V on GPIO 1 and call the fan present only above 3 V:
@@ -282,7 +293,7 @@ None of it is started.
   the PWM off, and after it returns wait a few seconds before sending a speed.
 - A battery charger driver for the BQ25186 (I2C 0x6A):
   - Allow charging only if GPIO 10 shows a real battery (about 2.5 to 4.3 V), and take
-    that reading only after charging has been off for at least 5 seconds. With no
+    that reading only after charging has been off for at least 15 seconds. With no
     battery fitted the charger's own output charges the capacitor on that pin and
     reads like a full pack until it drains.
   - Set before allowing it: 50 mA (`ICHG_CTRL` 0x4 = 0x20), stop at 4.00 V
@@ -314,7 +325,19 @@ None of it is started.
   - With its watchdog left on, the chip goes back to its defaults (10 mA,
     4.20 V) after 160 seconds without I2C traffic. With it off, the settings
     stay until the chip loses power. Read them back every minute and rewrite any
-    that changed. To stop charging, drive GPIO 16 high; do not rely on a register.
+    that changed. To stop charging, always drive GPIO 16 high; do not rely on a register alone.
+  - Before ever allowing charging, the charger must answer on the bus and, while GPIO 2 shows the
+    reservoir well above the battery, report its input as good (`VIN_PGOOD_STAT`). If it does not,
+    its input pin is not connected and D4 would charge the pack with nothing in control: show
+    "do not fit a battery". Never write `SYS_MODE` = 01, which has the same effect.
+  - GPIO 10 above 4.25 V is an alarm for the person (red light, MQTT), not only a reason to stop
+    charging: in that fault GPIO 16 changes nothing.
+  - To stop charging, set the register's `CHG_DIS` bit as well as GPIO 16, since one bad joint
+    can defeat either.
+  - On battery alone, below about 3.4 V, put the charger into shutdown or ship mode. Its own
+    3.0 V cut-off lets go again as the cell recovers, and the board's 0.02 mA then drains
+    the pack for good in about two months. The fan's 5 V wakes it.
+  - A pack under 2.5 V: say "replace the battery". Do not charge it.
   - Settings in the web console: charging on/off, rate, stop voltage. Keep the
     stop voltage at or below 4.20 V in code, and drive GPIO 16 high if GPIO 10 ever reads
     more than 0.1 V above it. The chip itself accepts 4.65 V, which would harm the cell.
@@ -344,8 +367,15 @@ None of it is started.
   pulls the line LOW through about 40 Ω and HIGH through 10 kΩ; this board does both
   through about 500 Ω. If the fan pulls the line up, LOW ends up higher here than on
   the rig; if it loads the line, HIGH ends up higher.
+- On the first board, with the fan connected, check that holding RESET stops the fan and
+  keeps it stopped. LOW being off is proven on the rig, not yet on this driver.
+- If the fan's 5 V reads under 4.5 V, compare pad PWM at speed 12 with pad FAN 5V: U5 is
+  specified for 4.5 to 5.5 V. It is expected to work lower, but nothing guarantees it.
 - If a scope is at hand, measure the 5 V input's overshoot on the first board, at C2, when
-  a live USB-C cable and the fan's plug go in. Simulation says 5.3 V; keep it below 6.5 V.
+  a live USB-C cable and the fan's plug go in. Simulations say 5.3 to 6.4 V; U2's limit is 7 V.
+- With the scope there, watch the 3V3 and EN pads at the very first start, with the reservoir empty. The
+  3.3 V should rise once. If it stutters, 1 nF across R7 cures it by simulation. It is only
+  expected with worn supercapacitors.
 - On the first board, check that the 3V3 pad falls below 0.5 V while the reservoir
   fills, and between a forced brown-out and the restart.
 - **Before ordering, measure the fan's 5 V under load** ("Before you order" in the

@@ -61,6 +61,7 @@ PLATE_T, RAISED = 1.2, 0.8  # the faceplate, and its letters: whole 0.2 mm layer
 FRONT = LID_TOP + PLATE_T  # outside of the front
 SEAM = 0.7  # the lid's skirt stops this far above the base's rim: it must never touch first
 LIP, LIP_T, LIP_GAP = 1.6, 1.0, 0.3  # the base's inner lip: height, thickness, slack
+LIP_ROOM = 0.8  # above the lip, more than SEAM: the lip must not hold the lid up either
 STANDOFF = 2.54 + 8.5  # where the display wing's underside sits
 WING_TOP = STANDOFF + 1.6
 GLASS_TOP = WING_TOP + 1.05
@@ -87,16 +88,20 @@ BACK_HEAD = (6.0, 3.0)
 # cone. The cone is cut wider than the head and starts a little below the front, so
 # no head stands above it: (diameter, depth of the straight part).
 FLAT_HEAD, SINK = 4.7, (5.3, 0.2)
-BOSS, FOOT = 7.0, 10.4  # a 10.0 foot only touches the wall along a line, a flaw in the mesh
+BOSS, BOSS_H6, FOOT = 7.0, 6.0, 10.4
+# A 10.0 foot would only touch the wall along a line, a flaw in the mesh.
+# H6's post is thinner: a solder joint of the USB-C socket is 0.8 mm from it.
 # The lid's posts on the display's corners: diameter, and how far their feet stay from the
 # glass. That cuts each foot open, to a C round its screw, on the side facing the glass.
 EAR_POST, GLASS_CLEAR = 5.6, 2.1
 
 # Mounting: disc magnets in pockets in the floor, sealed in by the board. They
 # stay left of the antenna (x > 62), at least 10 mm from the converter's coil
-# (39.5, 24.5) and clear of every through-hole solder joint.
+# (39.5, 24.5). The upper two cannot go nearer the wall, or it would overhang their
+# pockets, so the rims round them are lowered where the display's long pin row is above.
 MAGNET_D, MAGNET_T, SKIN = 10.0, 3.0, 1.2
 POCKET_D, RIM_D = MAGNET_D + 0.5, MAGNET_D + 2.5  # the pocket, and the rim around it
+RIM_LOW = (9.7, 1.2)  # the upper two rims: lowered from this y on, by this much
 MAGNETS = [(23.0, 4.75), (46.0, 4.75), (20.0, 21.3), (21.0, 39.5), (48.0, 39.5), (34.5, 50.5)]
 
 # The battery version. The shield rests on the shoulders of the four corner
@@ -123,7 +128,7 @@ PLUG = (28.5, 41.0, 37.5, 46.0)  # the battery's plug in J6, with its wires' fir
 PORTS = (
     (0.55, 17.05, -1.0, 8.5, 1.5),  # J1 fan cable (USB-A shape)
     (42.0, 49.0, -0.3, 4.5, 1.2),  # J3 sensors
-    (51.4, 64.2, -1.9, 5.1, 1.5),  # J2 USB-C
+    (51.1, 64.5, -2.2, 5.4, 1.2),  # J2 USB-C: a moulding may be 12.35 x 6.5 by the standard
 )
 FLARE = 0.6  # every opening widens by this much at the surface, to lead a plug in
 # Two tongues below the fan and sensor openings: a neck with a wider head. A cable tie
@@ -189,7 +194,7 @@ SLEEVE_OPEN = (1.2, 4.0)  # how far from the rod's middle, and up to what height
 # 0.8 below the guide: with every part at the wrong end of its tolerance the lid still
 # does not press a switch, which would hold the board in reset.
 FLANGE_Z = (6.4, 7.4)
-PROUD, SUNK = 1.0, -1.0  # cap tops above the front: everyday buttons, RST and BOOT
+PROUD, SUNK = 1.4, -1.0  # cap tops above the front: everyday buttons, RST and BOOT
 
 
 def at(x0, y0, z0, x1, y1, z1):
@@ -274,7 +279,8 @@ def base(battery=False):
 
     for x, y in WING_HOLES + STRIP_HOLES:
         body = body.union(cyl(x, y, FOOT, floor, floor + 1.2))
-        body = body.union(cyl(x, y, BOSS, floor, -BOARD_T))
+        post = BOSS_H6 if (x, y) == STRIP_HOLES[1] else BOSS
+        body = body.union(cyl(x, y, post, floor, -BOARD_T))
         if battery:
             body = body.union(cyl(x, y, SHOULDER, floor, SHIELD[0]))
     magnet_top = back + SKIN + MAGNET_T
@@ -288,6 +294,11 @@ def base(battery=False):
         body = body.cut(cyl(x, y, BACK_HEAD[0], back, seat))
     for x, y in MAGNETS:
         body = body.cut(cyl(x, y, POCKET_D, back + SKIN, magnet_top + 0.1))
+    if not battery:
+        y, less = RIM_LOW
+        for x, _y in MAGNETS[:2]:
+            low = at(x - RIM_D / 2, y, magnet_top - less, x + RIM_D / 2, y + 2, magnet_top + 0.1)
+            body = body.cut(low)
     # beside the fan opening the inner lip would end in a sliver 0.2 mm thin
     end = H + GAP + LIP_T + 0.1
     body = body.cut(at(-GAP - LIP_T, H - 1.5, 0, PORTS[0][0] + 0.1, end, LIP + 0.1))
@@ -299,7 +310,7 @@ def shield():
     x0, y0, x1, y1 = SHIELD_EDGE
     plate = at(x0, y0, SHIELD[0], x1, y1, SHIELD[1]).edges("|Z").fillet(1.5)
     for x, y in PEGS:
-        plate = plate.union(cyl(x, y, 4.0, SHIELD[1] - 0.1, -BOARD_T - 0.3))
+        plate = plate.union(cyl(x, y, 4.0, SHIELD[1] - 0.1, -BOARD_T - 0.5))
     for x, y in WING_HOLES:
         plate = plate.cut(cyl(x, y, BOSS + 0.8, SHIELD[0] - 0.1, 0))
     # Those cuts leave thin horns at the plate's corners: trim them off, further in at
@@ -379,7 +390,7 @@ def pane():
 def lid():
     under = LID_TOP - PLATE  # inside face of the front
     shell = slab(GAP + WALL, SEAM, LID_TOP).faces(">Z").edges().chamfer(0.4)
-    body = shell.cut(slab(GAP, SEAM, under)).cut(slab(GAP + LIP_T + LIP_GAP, SEAM, LIP + 0.3))
+    body = shell.cut(slab(GAP, SEAM, under)).cut(slab(GAP + LIP_T + LIP_GAP, SEAM, LIP + LIP_ROOM))
 
     for x, y in WING_HOLES:  # down onto the display's mounting ears
         body = body.union(cyl(x, y, EAR_POST, WING_TOP, under + 0.1))

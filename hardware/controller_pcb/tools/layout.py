@@ -13,6 +13,9 @@ Rotation is KiCad's: degrees counter-clockwise seen from the top.
 LEFT, TOP, RIGHT, BOTTOM = -2.0, -1.5, 67.0, 60.0
 CORNER = 2.0
 EDGE_MARGIN = 0.6  # no tracks or vias this close to the board edge
+POUR_MARGIN = 0.45  # and no pours: JLCPCB wants 0.4 mm of bare board beside a scored edge
+# J2's metal shell lies flat on the board here, with only solder mask between: ground pour only.
+USBC_SHELL = (51.98, 55.0, 59.62, BOTTOM)
 # No tracks or vias under a standoff or screw head: an eight-sided fence this
 # far out from each hole centre (a 5 mm hex standoff reaches 2.9 mm).
 HOLE_MARGIN = 2.9
@@ -168,6 +171,7 @@ PLACE = {
     "U7": (56.25, 47.3, 0),
     "R14": (54.7, 49.95, 0),
     "R15": (59.2, 46.0, 90),
+    "R35": (61.0, 46.0, 90),
     "D2": (63.2, 50.2, 0),
     "U6": (63.6, 46.2, 0),
     "C18": (63.6, 43.6, 0),
@@ -241,11 +245,12 @@ REF_AT = {
     "D5": (51.5, 49.1, 0),
     "R31": (48.65, 52.25, 0),
     "R32": (45.4, 50.4, 0),
-    "R12": (56.6, 44.15, 0),
+    "R12": (56.4, 44.13, 0),
     "R13": (59.8, 41.85, 0),
     "R14": (57.3, 49.95, 0),
-    "R15": (60.35, 46.0, 90),
-    "U6": (61.4, 46.4, 90),
+    "R15": (58.73, 44.13, 0),
+    "R35": (61.05, 44.13, 0),
+    "U6": (64.0, 48.03, 0),
     "U7": (53.75, 47.9, 90),
     "D2": (62.0, 52.55, 0),
     "R16": (7.5, 35.87, 0),
