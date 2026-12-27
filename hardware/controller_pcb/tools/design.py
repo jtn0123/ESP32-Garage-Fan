@@ -12,6 +12,7 @@ NC = "NC"
 PARTS = []
 
 R0603 = "Resistor_SMD:R_0603_1608Metric"
+R0805 = "Resistor_SMD:R_0805_2012Metric"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 SOT23_6 = "Package_TO_SOT_SMD:SOT-23-6"
@@ -35,7 +36,7 @@ R_LCSC = {
     "2M": "C22976",
 }
 C_LCSC = {
-    "1n": ("C1588", C0603),
+    "22n": ("C21122", C0603),
     "100n": ("C14663", C0603),
     "1u": ("C15849", C0603),
     "4.7u": ("C19666", C0603),
@@ -185,9 +186,12 @@ part(
     "power",
     at=(12.7, 12.7),
 )
-# Large, because it also soaks up the spike when a live USB-C cable is plugged in:
-# U2 is rated for 7 V at most.
-C("C1", "22u", "VIN_OR", "GND", "power")
+# Plugging in a live cable makes its inductance ring with C1, and U2 is rated for 7 V at
+# most. R34 damps that: by simulation the peak drops from as much as 7.6 V (2 m of heavy
+# USB-A to USB-C cable) to 5.3 V. It carries no supply current, only C1's. 0805, to take
+# the pulse. C2 stays directly on the input, for U2.
+C("C1", "22u", "VIN_OR", "C1_LEG", "power")
+part("R34", "Device:R", "1R", R0805, "C25271", {"1": "GND", "2": "C1_LEG"}, "power")
 C("C2", "100n", "VIN_OR", "GND", "power")
 R("R2", "180k", "ILIM", "GND", "power")  # 129/150/174 mA min/typ/max
 # Two 3.0 V supercaps in series, hand-soldered, lying flat. They share up to 5.0 V, and
@@ -244,7 +248,9 @@ C("C7", "100n", "V_SYS", "GND", "power")
 R("R5", "1M", "V_SYS", "EN_SENSE", "power")
 R("R6", "620k", "EN_SENSE", "GND", "power")
 R("R7", "2M", "BB_EN", "EN_SENSE", "power")
-C("C8", "1n", "EN_SENSE", "GND", "power")
+# About 7 ms with the resistors above, so that the dip of one Wi-Fi burst does not switch
+# the board off while the reservoir still has charge.
+C("C8", "22n", "EN_SENSE", "GND", "power")
 R("R8", "100k", "BB_EN", "GND", "power")  # low enough to swamp Q2's leakage
 part(
     "U3",
@@ -369,7 +375,7 @@ part(
 C("C22", "4.7u", "V_RES", "GND", "battery")
 C("C23", "10u", "V_SYS", "GND", "battery")
 C("C24", "4.7u", "VBAT", "GND", "battery")
-R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # charger off whenever 3.3 V is up
+R("R26", "100k", "+3V3", "CHG_OFF", "battery")  # charger off until the firmware pulls it low
 R("R27", "1M", "VBAT", "SENSE_BAT", "battery")
 R("R28", "1M", "SENSE_BAT", "GND", "battery")
 C("C25", "100n", "SENSE_BAT", "GND", "battery")
@@ -445,8 +451,9 @@ C("C17", "100n", "SENSE_RES", "GND", "mcu")
 # ---------------------------------------------------------------- lights
 # Two three-colour LEDs: status (D3, named FAN) and air quality (D5). Each colour has its own
 # pin, which lights it when LOW, so both stay dark until the firmware drives them.
-# Green and blue need 2.6 to 2.8 V at the 1 mA they get here, so 3.3 V is enough.
-# The one-wire "smart" LEDs are not: their datasheets want 3.5 to 4.5 V.
+# The datasheet gives green and blue 2.6 to 3.4 V at 20 mA only. At the 1 mA they get here
+# they need less, so 3.3 V is enough; a high one would be a little dimmer.
+# One-wire "smart" LEDs would not do: their datasheets want 3.5 to 4.5 V.
 # D5 shows green, amber and red, so its blue is left out.
 R("R23", "470", "STATUS_R", "STATUS_RK", "lights")
 R("R29", "470", "STATUS_G", "STATUS_GK", "lights")
