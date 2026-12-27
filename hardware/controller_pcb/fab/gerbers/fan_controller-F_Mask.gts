@@ -1,12 +1,12 @@
 G04 #@! TF.GenerationSoftware,KiCad,Pcbnew,10.0.7*
-G04 #@! TF.CreationDate,2026-12-26T18:21:49-08:00*
+G04 #@! TF.CreationDate,2026-12-26T20:41:01-08:00*
 G04 #@! TF.ProjectId,fan_controller,66616e5f-636f-46e7-9472-6f6c6c65722e,rev?*
 G04 #@! TF.SameCoordinates,Original*
 G04 #@! TF.FileFunction,Soldermask,Top*
 G04 #@! TF.FilePolarity,Negative*
 %FSLAX46Y46*%
 G04 Gerber Fmt 4.6, Leading zero omitted, Abs format (unit mm)*
-G04 Created by KiCad (PCBNEW 10.0.7) date 2026-12-26 18:21:49*
+G04 Created by KiCad (PCBNEW 10.0.7) date 2026-12-26 20:41:01*
 %MOMM*%
 %LPD*%
 G01*
@@ -557,6 +557,8 @@ X151000000Y-90300000D03*
 D15*
 X125000000Y-97325000D03*
 X125000000Y-95675000D03*
+X161000000Y-106825000D03*
+X161000000Y-105175000D03*
 D18*
 X132500000Y-112625000D03*
 X138500000Y-112625000D03*

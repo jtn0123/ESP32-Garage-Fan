@@ -74,7 +74,9 @@ under 200 mA and the planned charge rate is low.
 ## The working rig and this board, side by side
 
 The rig (Feather, shifter, battery) runs the fan every day, so what it has in common with
-the board is proven. `docs/HARDWARE.md` has its wiring.
+the board is proven. `docs/HARDWARE.md` has its wiring. (`PROTOCOL.md` says off is HIGH.
+That is the original wall controller; on the rig the fan follows the HIGH part, so off is
+LOW. See "The polarity gotcha" in `HARDWARE.md`.)
 
 | | Rig in use | This board | Proven? |
 | --- | --- | --- | --- |
@@ -87,7 +89,7 @@ the board is proven. `docs/HARDWARE.md` has its wiring.
 ## The board as built
 
 69 × 61.5 mm, four layers. All parts are on top except the optional battery
-socket. 106 parts on the schematic, test pads and holes included; the factory fits 84, four are soldered by
+socket. 107 parts on the schematic, test pads and holes included; the factory fits 85, four are soldered by
 hand, and the battery socket is a fifth if wanted.
 
 ### Processor
@@ -134,7 +136,9 @@ port before it runs on this board** (below).
 
 Fan 5 V → Schottky diode → current limit → supercapacitor reservoir →
 charger's power path → buck-boost converter → 3.3 V. The service USB-C feeds the same point through
-its own diode, so the two 5 V supplies never meet.
+its own diode, so the two 5 V supplies never meet. R1 and R35 (1 kΩ each) drain the input
+that is not in use, so that a leaking diode cannot make an empty socket look live. A USB-C
+port may refuse to switch on if it finds a voltage there.
 
 - **Current limit** (TPS2553): 150 mA nominal, 129–174 mA across tolerance.
   The board, the reservoir and the battery together can never draw more than
@@ -166,7 +170,10 @@ its own diode, so the two 5 V supplies never meet.
   Plugging in a live cable makes the cable's inductance ring with C1, and the limiter is
   rated for 7 V at most. By simulation the peak without R34 reaches 7.1 V with 1 m of
   heavy cable and 7.6 V with 2 m; with it, 5.3 V. It carries no supply current, so it
-  costs no voltage.
+  costs no voltage. C2 (4.7 µF) sits directly on the input for the opposite case: a short on
+  the limiter's output while USB-C is plugged in. The limiter trips, the cable's inductance
+  has nowhere else to put its current, and with the 100 nF first drawn the input could pass
+  9 V. With 4.7 µF it stays near 5.6 V in a typical case and reaches about 7.1 V in the very worst.
 - The firmware can read the fan's 5 V and the reservoir voltage.
 
 The board should draw about 0.4 W, near 90 mA from the fan. That is an
@@ -282,7 +289,7 @@ None of it is started.
   the PWM off, and after it returns wait a few seconds before sending a speed.
 - A battery charger driver for the BQ25186 (I2C 0x6A):
   - Allow charging only if GPIO 10 shows a real battery (about 2.5 to 4.3 V), and take
-    that reading only after charging has been off for at least 5 seconds. With no
+    that reading only after charging has been off for at least 15 seconds. With no
     battery fitted the charger's own output charges the capacitor on that pin and
     reads like a full pack until it drains.
   - Set before allowing it: 50 mA (`ICHG_CTRL` 0x4 = 0x20), stop at 4.00 V
@@ -344,6 +351,10 @@ None of it is started.
   pulls the line LOW through about 40 Ω and HIGH through 10 kΩ; this board does both
   through about 500 Ω. If the fan pulls the line up, LOW ends up higher here than on
   the rig; if it loads the line, HIGH ends up higher.
+- On the first board, with the fan connected, check that holding RESET stops the fan and
+  keeps it stopped. LOW being off is proven on the rig, not yet on this driver.
+- If the fan's 5 V reads under 4.5 V, compare pad PWM at speed 12 with pad FAN 5V: U5 is
+  specified for 4.5 to 5.5 V. It is expected to work lower, but nothing guarantees it.
 - If a scope is at hand, measure the 5 V input's overshoot on the first board, at C2, when
   a live USB-C cable and the fan's plug go in. Simulation says 5.3 V; keep it below 6.5 V.
 - On the first board, check that the 3V3 pad falls below 0.5 V while the reservoir

@@ -21,7 +21,7 @@ TP = "TestPoint:TestPoint_Pad_D1.5mm"
 HOLE = "MountingHole:MountingHole_2.7mm_M2.5"
 
 # LCSC numbers, all checked against JLCPCB's assembly catalogue 2026-11-17
-# (the battery parts and the lights 2026-12-25).
+# (the battery parts and the lights 2026-12-25; the whole list again 2026-12-26).
 R_LCSC = {
     "470": "C23179",
     "1k": "C21190",
@@ -155,6 +155,9 @@ part(
 )
 R("R14", "5.1k", "CC1", "GND", "usbc")
 R("R15", "5.1k", "CC2", "GND", "usbc")
+# Bleed, as R1 does for the fan's 5 V. Without it D2's leakage leaves a voltage on the empty
+# socket while the fan powers the board, and a USB-C port waits for 0 V before it switches on.
+R("R35", "1k", "USBC_VBUS", "GND", "usbc")
 part(
     "D2",
     "Device:D_Schottky",
@@ -189,10 +192,11 @@ part(
 # Plugging in a live cable makes its inductance ring with C1, and U2 is rated for 7 V at
 # most. R34 damps that: by simulation the peak drops from as much as 7.6 V (2 m of heavy
 # USB-A to USB-C cable) to 5.3 V. It carries no supply current, only C1's. 0805, to take
-# the pulse. C2 stays directly on the input, for U2.
+# the pulse. C2 sits directly on the input. It is 4.7 uF because, with C1 behind R34, a
+# short on U2's output would otherwise lift this node past 7 V as U2 trips.
 C("C1", "22u", "VIN_OR", "C1_LEG", "power")
 part("R34", "Device:R", "1R", R0805, "C25271", {"1": "GND", "2": "C1_LEG"}, "power")
-C("C2", "100n", "VIN_OR", "GND", "power")
+C("C2", "4.7u", "VIN_OR", "GND", "power")
 R("R2", "180k", "ILIM", "GND", "power")  # 129/150/174 mA min/typ/max
 # Two 3.0 V supercaps in series, hand-soldered, lying flat. They share up to 5.0 V, and
 # unevenly if one is smaller, which could pass 2.7 V. 8 mm dia, 3.5 mm
@@ -451,8 +455,9 @@ C("C17", "100n", "SENSE_RES", "GND", "mcu")
 # ---------------------------------------------------------------- lights
 # Two three-colour LEDs: status (D3, named FAN) and air quality (D5). Each colour has its own
 # pin, which lights it when LOW, so both stay dark until the firmware drives them.
-# The datasheet gives green and blue 2.6 to 3.4 V at 20 mA only. At the 1 mA they get here
-# they need less, so 3.3 V is enough; a high one would be a little dimmer.
+# The datasheet gives green and blue 2.6 to 3.4 V at 20 mA only. At the 1 to 2 mA they get
+# here they need less, so 3.3 V is enough; a high one would be a little dimmer. Red gets
+# about 3 mA.
 # One-wire "smart" LEDs would not do: their datasheets want 3.5 to 4.5 V.
 # D5 shows green, amber and red, so its blue is left out.
 R("R23", "470", "STATUS_R", "STATUS_RK", "lights")

@@ -14,6 +14,7 @@ without re-deriving anything. Protocol internals live in
 | MCU | **Adafruit Feather ESP32-S2** (`featheresp32-s2`) | USB-C, onboard 1S LiPo charger |
 | Display | Adafruit **2.13" tricolor eInk FeatherWing**, SSD1680, 250×122 | stacked on the Feather; has microSD + SRAM slots. Confirmed tricolor 2026-08-12: the glass shows the red plane |
 | Climate sensor | **BME280** (I2C `0x77`, falls back `0x76`) | temp / RH / pressure |
+| Air sensors | **SHT41** (I2C `0x44`) and **SGP41** (I2C `0x59`), on a STEMMA QT cable | temp / RH, and VOC / NOx; added 2026-08-13 |
 | Fuel gauge | **LC709203F variant** at I2C `0x0B` | IC version reads `0x2AFF`, which the Adafruit library **rejects** — firmware uses a raw I2C driver (CRC-8/ATM over the full frame, repeated-start reads mandatory) |
 | Battery | **2× 18650, 3200 mAh, in parallel = 6400 mAh (1S)** | gauge APA set to `0x55` for this capacity |
 | Level shifter | **BSS138 4-channel** bidirectional breakout | mandatory — the fan line peaks ~4.3 V, not 3.3 V-safe |
@@ -113,7 +114,7 @@ Feather GND.
 | EPD DC | 10 | eInk FeatherWing |
 | SD CS | 5 | FeatherWing microSD slot |
 | SRAM CS | 6 | FeatherWing SRAM |
-| I2C SDA/SCL | default | BME280 (`0x77`/`0x76`), LC709203F (`0x0B`) |
+| I2C SDA/SCL | default | BME280 (`0x77`/`0x76`), LC709203F (`0x0B`), SHT41 (`0x44`), SGP41 (`0x59`) |
 
 Text version of the signal path:
 
