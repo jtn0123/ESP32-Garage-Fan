@@ -366,10 +366,17 @@ difference was 0.234 mm at U6. The two library rows differ symmetrically.
 The actual controller pads match [Bosch figure 21](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf#page=43)
 with 0.50 × 0.35 mm lands at 0.65 mm pitch, 1.025 mm either side of
 the package centre. Keep the package centred. Check pin 1, mask registration,
-land overlap and orientation on the assembler proof. Review the duplicate connector grounds, stacked
-USB contacts and switch terminal groups by function. L1 has no usable
-library pad set in that comparison. Verify the 2.70 mm spacing against
-the [Cenker drawing](https://datasheet.lcsc.com/datasheet/pdf/aef54652dd45bb3b7212064007ae4354.pdf?productCode=C5120871#page=2).
+land overlap and orientation on the assembler proof. Review the duplicate
+connector grounds, stacked USB contacts and switch terminal groups by function.
+
+L1 had no usable library pad set. The [Cenker A6 series drawing](https://datasheet.lcsc.com/datasheet/pdf/3cb2191996ac7fbbfc9ea7fec95a0606.pdf#page=2)
+includes CKCS4020-1.5uH/N. Its CKCS4020 row specifies a 1.00 mm gap
+between two 1.70 × 3.70 mm lands. The [older sheet attached to C5120871](https://datasheet.lcsc.com/datasheet/pdf/aef54652dd45bb3b7212064007ae4354.pdf?productCode=C5120871#page=2)
+shows 1.30 mm wide lands with a 1.40 mm gap. Both use 2.70 mm centres.
+Rev C uses A6 for C5120871. The
+[order tests](../hardware/controller_pcb/tests/order_files.py) compare
+the L1 and U6 copper, mask and stencil dimensions and offsets against
+these drawings relative to the actual placement centres.
 
 The release checks on the saved route found no ERC or DRC violations,
 unconnected pads, footprint errors or excluded checks. The plotted order

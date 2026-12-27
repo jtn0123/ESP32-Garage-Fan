@@ -1,5 +1,6 @@
 """Mutate private copies of the real BOM, CPL, mask and stencil exports."""
 
+import csv
 import json
 import os
 from pathlib import Path
@@ -9,12 +10,28 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+from gerbonara.graphic_objects import Flash
+from gerbonara.rs274x import GerberFile
+from gerbonara.utils import MM
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 import check_copper as order
 import release
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def flash_sizes(plot):
+    """Index Gerber flash dimensions by centre, in micrometres."""
+    sizes = {}
+    for obj in GerberFile.open(plot).objects:
+        if isinstance(obj, Flash):
+            (x0, y0), (x1, y1) = obj.bounding_box(unit=MM)
+            centre = round((x0 + x1) * 500), round((y0 + y1) * 500)
+            size = round((x1 - x0) * 1000), round((y1 - y0) * 1000)
+            sizes.setdefault(centre, []).append(size)
+    return sizes
 
 
 class OrderFiles(unittest.TestCase):
@@ -58,6 +75,29 @@ class OrderFiles(unittest.TestCase):
         for before, after in ((b"mm,", b"in,"), (b"mm,Top", b"in,Top")):
             with self.subTest(edit=after):
                 self.reject_edit(cpl, before, after, order.check_order, "CPL mismatch")
+
+    def test_manufacturer_land_patterns(self):
+        # Independent of KiCad's footprint. Both Cenker drawings have the
+        # same pitch. Only A6 specifies 1.70 mm lands. U6 uses Bosch fig. 21.
+        with (order.FAB / "cpl_jlcpcb.csv").open(newline="") as f:
+            centres = {
+                row["Designator"]: tuple(
+                    round(order.placement_mm(row[k]) * 1000) for k in ("Mid X", "Mid Y")
+                )
+                for row in csv.DictReader(f)
+            }
+        patterns = {
+            "L1": [(x, 0, 1700, 3700) for x in (-1350, 1350)],
+            "U6": [(x, y, 350, 500) for x in (-975, -325, 325, 975) for y in (-1025, 1025)],
+        }
+        for ext in (".gtl", ".gts", ".gtp"):
+            (plot,) = order.PLOTS.glob("*" + ext)
+            flashes = flash_sizes(plot)
+            for ref, pads in patterns.items():
+                cx, cy = centres[ref]
+                for dx, dy, w, h in pads:
+                    with self.subTest(layer=ext, part=ref, offset=(dx, dy)):
+                        self.assertEqual(flashes.get((cx + dx, cy + dy)), [(w, h)])
 
     def test_missing_or_shifted_windows(self):
         for ext, ref, pin in (".gtp", "U3", ""), (".gbs", "J6", "1"), (".gts", "J2", "B1"):

@@ -85,9 +85,12 @@ Some component references are on the reverse under their matching footprints.
   Check every pad, the copper keepout and the two header rows. Review
   [mounting and radio clearance](#mounting-and-radio-clearance) before choosing a back.
 - Check pin 1 on U1–U14, especially U6, U9, U10 and U14. U11 must be
-  **TPS22917L** with active-low enable. Check Q1–Q3, D1/D2 bands, D3/D5
-  orientation and both L1 lands on 2.70 mm centres. Verify the LED common
-  anode and colour order. J1, J2 and J3 open towards the cable edge.
+  **TPS22917L** with active-low enable. Check Q1–Q3, D1/D2 bands and D3/D5
+  orientation. Verify the LED common anode and colour order. J1, J2 and
+  J3 open towards the cable edge.
+- For L1 (C5120871), confirm two **1.70 × 3.70 mm** lands with a **1.00 mm**
+  gap on the copper and stencil proof. The [two Cenker drawings](../../docs/PCB_DESIGN_BRIEF.md#evidence-and-physical-acceptance)
+  agree on the 2.70 mm spacing but differ in land width. Use the A6 pattern.
 - Confirm the pulse-rated [Vishay CRCW-HP e3](https://www.vishay.com/docs/20043/crcwhpe3.pdf)
   parts below. Keep the **HP** suffix when checking stock or substitutions.
   The standard parts lack the pulse ratings used here.

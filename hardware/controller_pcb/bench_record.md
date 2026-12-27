@@ -21,7 +21,8 @@ for procedures and the [actual-size gauges](fab/fit_check.pdf) for fit.
 | Minimum and maximum V under load, target 4.75–5.25 | | | | |
 | Current, dip duration and scope trace | | | | |
 
-- [ ] Supplier confirms exact parts, substitutions, four-layer stack, impedance, rails and tab removal, hole treatment, stencil and placement. Check U1 offset, U14 pin 1, USB overhangs, exposed pads and L1. Retain proof with the build record.
+- [ ] Supplier confirms exact parts, substitutions, four-layer stack, impedance, rails and tab removal, hole treatment, stencil and placement. Check U1 offset, U14 pin 1, USB overhangs and exposed pads. Retain proof with the build record.
+- [ ] L1 is C5120871. Confirm the A6 pattern on copper and stencil, two 1.70 × 3.70 mm lands with a 1.00 mm gap.
 
 ## First board with J6 and J7 empty
 
