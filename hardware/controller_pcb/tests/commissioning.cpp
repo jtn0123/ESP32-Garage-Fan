@@ -74,11 +74,23 @@ static void charger_faults() {
     Fixture f;
     f.reg[0] = 0xe1;
     f.reg[1] = 0x40;
-    f.reg[2] = 0x82;
+    f.reg[2] = 0xf2;  // empty pack and earlier input limits during the ramp
     Charge c(f);
     assert(c.begin() && c.state() == State::NoCell);
     assert(!c.request(sample(f)) && !f.gate && !f.starts && f.reg[4] == 0xa0);
+    c.inhibit();
+    assert(c.state() == State::NoCell && !f.gate);
   }
+  // Missing power-good, active regulation or an input, thermal, timer
+  // or overcurrent fault must prevent a "ready" empty-board capture.
+  for (auto [addr, mask] : std::array<std::pair<int, int>, 3>{{{0, 0x1f}, {1, 0x84}, {2, 0x0d}}})
+    for (int bit = 1; bit <= 128; bit *= 2)
+      if (mask & bit) {
+        Fixture f;
+        f.reg[addr] ^= bit;
+        Charge c(f);
+        assert(!c.begin() && c.state() == State::Fault && !f.gate && !f.starts);
+      }
   for (int r = 3; r <= 11; ++r) {
     Fixture f;
     Charge c(f);

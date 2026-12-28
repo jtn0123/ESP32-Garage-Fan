@@ -45,6 +45,14 @@ struct Status {
     // Only the two charge-state bits and unused wake flags can vary.
     return (stat0 & 0x9f) == 1 && stat1_ok() && flags == 0;
   }
+  bool inhibited_ok(bool fitted) const {
+    if (reports_charging())
+      return false;
+    // The empty fixture can report an open TS, battery UVLO and input
+    // limits during the ramp. Still require good VIN, no active limit
+    // and no thermal, overvoltage, overcurrent or timer fault.
+    return fitted ? charge_ok() : (stat0 & 0x1f) == 1 && !(stat1 & 0x84) && !(flags & 0x0d);
+  }
 };
 
 // VoltageLimit records why the host inhibited. A /CE transition can
@@ -74,8 +82,7 @@ class Charger {
     // Preserve evidence from the read-to-clear registers before configuration.
     if (!io_.write(0x0a, 0x40) || !snapshot())
       return stop(State::Fault);
-    if (last_.reports_charging() || (last_.stat1 & 0x84) || (last_.flags & 0x05) ||
-        (fitted && !last_.charge_ok()))
+    if (!last_.inhibited_ok(fitted))
       return stop(State::Fault);
     if (!io_.write(kCurrent, kDisabled))
       return stop(State::Fault);
@@ -109,13 +116,15 @@ class Charger {
     started_ = last_poll_ = io_.now();
     state_ = State::Charging;
     io_.charge(true);
+    if (!remaining_ms(s, io_.now()))
+      return stop(State::Fault);
     return true;
   }
 
   bool poll(const Sample& s) {
     if (state_ != State::Charging)
       return false;
-    if (!eligible(s) || !remaining_ms(s))
+    if (!eligible(s) || !remaining_ms(s, io_.now()))
       return stop(State::Fault);
     // The ADC alone is enough to cut power to the gate. Read any pending
     // faults only after inhibiting, so a slow bus cannot postpone the stop.
@@ -131,12 +140,20 @@ class Charger {
       return stop(State::Fault);
     if (!verify(kEnabled, &s))
       return stop(State::Fault);
-    last_poll_ = io_.now();
+    const uint32_t done = io_.now();
+    if (!remaining_ms(s, done))
+      return stop(State::Fault);
+    last_poll_ = done;
     return true;
   }
 
   void inhibit() {
-    stop(state_ == State::Fault || state_ == State::VoltageLimit ? state_ : State::Finished);
+    if (state_ == State::Cold)
+      stop(State::Fault);
+    else if (state_ == State::Charging || state_ == State::Inhibited)
+      stop(State::Finished);
+    else
+      stop(state_);
   }
 
  private:
@@ -160,8 +177,7 @@ class Charger {
   State state_ = State::Cold;
   Status last_{};
   uint32_t started_ = 0, last_poll_ = 0;
-  uint32_t remaining_ms(const Sample& s) const {
-    const uint32_t now = io_.now();
+  uint32_t remaining_ms(const Sample& s, uint32_t now) const {
     const uint32_t age = now - s.at_ms, gap = now - last_poll_, run = now - started_;
     if (age >= kMaxSampleMs || gap >= kMaxServiceGapMs || run >= kMaxChargeMs)
       return 0;
@@ -170,8 +186,9 @@ class Charger {
   bool read(uint8_t address, uint8_t& value, const Sample* active) {
     if (!active)
       return io_.read(address, value);
-    const uint32_t budget = remaining_ms(*active);
-    return budget && io_.read_with_timeout(address, value, budget) && remaining_ms(*active);
+    const uint32_t budget = remaining_ms(*active, io_.now());
+    return budget && io_.read_with_timeout(address, value, budget) &&
+           remaining_ms(*active, io_.now());
   }
   bool snapshot(const Sample* active = nullptr) {
     // STAT1 and FLAG are read-to-clear. Stop on the first known fault
@@ -181,9 +198,7 @@ class Charger {
            read(0x02, last_.flags, active) && (!active || !last_.flags) &&
            read(0x00, last_.stat0, active);
   }
-  bool ready_while_inhibited() {
-    return snapshot() && last_.charge_ok() && !last_.reports_charging();
-  }
+  bool ready_while_inhibited() { return snapshot() && last_.inhibited_ok(true); }
   bool verify(uint8_t current, const Sample* active = nullptr) {
     uint8_t v = 0;
     if (!read(kCurrent, v, active) || v != current)
@@ -202,11 +217,13 @@ class Charger {
   }
   bool stop(State reason) {
     // Always do this first. Even a wedged bus must leave the physical
-    // inhibit asserted. No further starts from either terminal state.
+    // inhibit asserted. No further starts from any terminal state.
     io_.charge(false);
     bool confirmed = io_.write(kCurrent, kDisabled) && verify(kDisabled);
-    if (confirmed && reason == State::VoltageLimit)
-      confirmed = snapshot() && last_.charge_ok();
+    // A register echo alone cannot confirm shutdown. Keep the first
+    // evidence on a fault, including read-to-clear flags.
+    if (confirmed && reason != State::Fault)
+      confirmed = snapshot() && last_.inhibited_ok(reason != State::NoCell);
     state_ = confirmed ? reason : State::Fault;
     return false;
   }

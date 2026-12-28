@@ -21,7 +21,7 @@ struct Fixture {
   unsigned starts = 0, consumed = 0;
   int override_read = -1;
   bool drop_disable = false;
-  uint8_t status_after_enable = 0;
+  uint8_t status_after_enable = 0, status_after_cut = 0;
   bool ok() {
     ms += delay;
     return ++calls != fail;
@@ -31,6 +31,9 @@ struct Fixture {
     if (enable) {
       assert(consumed == 1 && !granted && reg[4] == 0x20);
       ++starts;
+    } else if (gate) {
+      // A good /CE transition clears CC/CV. Leave the other flags alone.
+      reg[0] = (reg[0] & ~0x60) | (status_after_cut ? status_after_cut : 0x60);
     }
     gate = enable;
   }
