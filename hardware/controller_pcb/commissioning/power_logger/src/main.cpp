@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <driver/gpio.h>
+#include <esp_adc/adc_cali_scheme.h>
+#include <esp_adc/adc_oneshot.h>
 #include <esp_timer.h>
 
 #include "../../rev_d.h"
@@ -64,6 +66,47 @@ struct Bench {
   }
 };
 
+// analogReadMilliVolts also returns zero on a driver error. Read the
+// conversion result separately so a disconnected source remains observable.
+struct Rails {
+  adc_oneshot_unit_handle_t unit{};
+  adc_cali_handle_t calibration{};
+  adc_channel_t reservoir{}, fan{};
+
+  bool configure(int pin, adc_channel_t& channel) const {
+    adc_unit_t id;
+    adc_oneshot_chan_cfg_t config{};
+    config.atten = ADC_ATTEN_DB_12;
+    config.bitwidth = ADC_BITWIDTH_12;
+    return adc_oneshot_io_to_channel(pin, &id, &channel) == ESP_OK && id == ADC_UNIT_1 &&
+           adc_oneshot_config_channel(unit, channel, &config) == ESP_OK;
+  }
+
+  bool begin() {
+    adc_oneshot_unit_init_cfg_t config{};
+    config.unit_id = ADC_UNIT_1;
+    if (adc_oneshot_new_unit(&config, &unit) != ESP_OK || !configure(kReservoir, reservoir) ||
+        !configure(kFanRail, fan))
+      return false;
+    // The S3 curve is shared by channels at the same attenuation on ADC1.
+    adc_cali_curve_fitting_config_t curve{};
+    curve.unit_id = ADC_UNIT_1;
+    curve.chan = reservoir;
+    curve.atten = ADC_ATTEN_DB_12;
+    curve.bitwidth = ADC_BITWIDTH_12;
+    return adc_cali_create_scheme_curve_fitting(&curve, &calibration) == ESP_OK;
+  }
+
+  int32_t read_mv(adc_channel_t channel) const {
+    int raw, mv;
+    if (adc_oneshot_read(unit, channel, &raw) != ESP_OK || raw < 0 || raw >= 4095 ||
+        adc_cali_raw_to_voltage(calibration, raw, &mv) != ESP_OK || mv < 0)
+      return -1;
+    return 2 * mv;
+  }
+};
+
+Rails rails;
 Bench bench;
 Charger<Bench> charger(bench);
 bool ready = false;
@@ -82,18 +125,13 @@ void setup() {
   pinMode(kUsbValid, INPUT);
   const bool connected = Wire.begin(kSda, kScl, 100000);
   Wire.setTimeOut(3);
-  ready = connected && charger.begin(false) && charger.state() == State::NoCell && fixture_ok();
+  ready = connected && charger.begin(false) && charger.state() == State::NoCell && fixture_ok() &&
+          rails.begin();
   Serial0.begin(115200, SERIAL_8N1, 44, 43);
   const Status& s = charger.status();
   Serial0.printf("# Rev D empty fixture ready=%d STAT1=%02x FLAG=%02x STAT0=%02x\n", ready, s.stat1,
                  s.flags, s.stat0);
   Serial0.println(kLogHeader);
-  if (ready) {
-    analogSetAttenuation(ADC_11db);
-    // Initialize both calibrated ADC channels outside the sample window.
-    analogReadMilliVolts(kReservoir);
-    analogReadMilliVolts(kFanRail);
-  }
 }
 
 void loop() {
@@ -105,8 +143,8 @@ void loop() {
   next_us = start + 20000;
   ready = ready && fixture_ok();
   PowerReading result = ready ? read_power(bench) : PowerReading{PowerStatus::Fixture};
-  const uint32_t tp3 = ready ? 2 * analogReadMilliVolts(kReservoir) : 0;
-  const uint32_t tp4 = ready ? 2 * analogReadMilliVolts(kFanRail) : 0;
+  const int32_t tp3 = ready ? rails.read_mv(rails.reservoir) : 0;
+  const int32_t tp4 = ready ? rails.read_mv(rails.fan) : 0;
   const auto elapsed = static_cast<unsigned long>(esp_timer_get_time() - start);
   ready = ready && fixture_ok();
   if (!ready)

@@ -30,8 +30,12 @@ a different quantity. U15 cannot measure battery current or J2 input power.
 The two dividers have nominal 5 ms filters. Check each against a meter. The
 logger rejects [saturation](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/adc.html)
 at 3.1 V on either ADC and a zero reading on the powered reservoir. TP4 can
-legitimately reach zero when the source disappears. Record any disagreement
-with U15. During a fast change the filtered GPIO1 voltage can lag behind.
+legitimately reach zero when the source disappears. The logger checks the
+[ADC conversion](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/api-reference/peripherals/adc_oneshot.html)
+and [calibration](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/api-reference/peripherals/adc_calibration.html)
+results separately so a driver error cannot appear as loss of the source.
+Record any disagreement with U15. During a fast change the filtered GPIO1
+voltage can lag behind.
 
 The [INA219B data sheet](https://www.ti.com/lit/ds/symlink/ina219.pdf)
 specifies separate shunt and bus conversions. Each takes about 0.53 ms in
@@ -67,7 +71,8 @@ establish uninterrupted power or qualify the fan latch.
    Save plain CSV without terminal timestamps. Keep a separate file per boot.
 4. Verify GPIO16, 7, 6 and 17 low, TP9 high and the output inactive. The
    logger runs the [no-cell charger setup](../rev_d.h) before reading U15.
-   Check TP14 independently. A failed setup, USB-valid indication or lost
+   Check TP14 independently. At boot require good charger input power and
+   no active regulation limit. A failed setup, USB-valid indication or lost
    disarmed feedback latches a fixture error until restart. A disconnected
    J2 is still required even if the comparator reads low.
 5. Compare TP4, both ends of R38, TP3 and reference current at several
@@ -80,8 +85,9 @@ The logger starts a fresh pair about every 20 ms. `rev_d_seq` counts
 attempts, `t_us` is the start time since boot and `elapsed_us` includes
 the ADC read. Only status **0** has measurements. Codes 1–7 mean bus
 failure, unexpected configuration, late sample, conversion incomplete,
-overflow, outside range and fixture failure respectively. Gaps stay
-visible. Save all fault rows and the first line of charger flags.
+overflow, outside range and fixture failure respectively. Code **8** means
+an ADC read or calibration failed or a raw 12-bit channel clipped at 4095.
+Gaps stay visible. Save all fault rows and the first line of charger flags.
 No command or authorization depends on the monitor.
 
 ## Use a real trace
@@ -108,9 +114,11 @@ look for the transition from reservoir charging to steady draw. If there
 is too little variation, keep the original sensitivity sweep.
 
 The importer requires a contiguous capture with no faults and readings
-inside the electrical study window. It uses groups of five samples with
-at most 2 mA and 10 mV of variation. At least four 10 mA bands and a
-50 mA span are required. A median difference over 150 mV between the
+inside the electrical study window. It checks every five consecutive
+samples for at most 2 mA and 10 mV of variation, advancing one row at a
+time. It assigns each steady window to the nearest 10 mA band, rounding
+ties up. At least four bands and a 50 mA span are required.
+A median difference over 150 mV between the
 two TP4 readings on any steady window blocks fitting. The importer fits
 a line through band medians, rejects a rising voltage with load, an intercept outside 4.75–5.25 V or a residual
 above 20 mV, and reruns the [load scenarios](../../studies/README.md#repeated-bursts)
@@ -118,9 +126,12 @@ with that source and shunt. These criteria screen the trace for obvious
 problems. They are engineering choices, not component guarantees.
 
 For the strongest check, repeat on the same fixture. `--validate-on` uses
-the original line to predict that second run. It rejects an identical
-capture, an error over 20 mV on a stable window, or less than 50 mA of
-overlap. It restricts coverage to the range common to both captures.
+the original line to predict that second run. It rejects duplicate
+measurement sequences even if timestamps change or one file ends earlier.
+This check alone cannot establish that two captures are independent.
+Preserve the original files from separate starts. An error over 20 mV on
+a steady window or less than 50 mA of overlap also blocks validation.
+Coverage is restricted to the range common to both captures.
 
 Read `stressed_case` for the detailed low-efficiency, high-loss example.
 The `conditional_sweep` section replaces the three assumed source voltages

@@ -6,6 +6,7 @@ Run sequentially. Keep the worst netlists and all measurements under build/.
 """
 
 import csv
+from io import StringIO
 from itertools import product
 from pathlib import Path
 import re
@@ -19,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studies"))
 
 from design import PARTS
+import monitor_trace as trace
+from reservoir import check_board
 from sense import probes
 from spice import measure
 
@@ -319,9 +322,88 @@ quit
     )
 
 
+FIT_SHUNT = 1.009
+FIT_OFFSET_UV = 200
+FIT_CABLE = 0.75
+
+
+def calibration_trace(levels, voltage):
+    # Each plateau lasts exactly five logger periods after one settling sample.
+    # Use a separate load on the filtered input to isolate source identification.
+    demand = [20] + [ma for ma in levels for _ in range(5)]
+    wave = ["0 20m"]
+    for i in range(1, len(demand)):
+        if demand[i] != demand[i - 1]:
+            wave.extend([f"{20 * i - 0.01}m {demand[i-1]}m", f"{20 * i}m {demand[i]}m"])
+    deck = [f"""Synthetic J1 load
+Vsrc lead 0 {voltage}
+Rlead lead raw {FIT_CABLE}
+Rdiv raw 0 367k
+R38 raw tp4 {FIT_SHUNT}
+{probes("raw", "tp4", active=True)}
+Bdrop diff 0 V=v(mp)-v(mn)
+R1 tp4 0 1k
+Cinput tp4 0 1.1u
+R19 tp4 adc 100k
+R20 adc 0 100k
+C16 adc 0 100n
+Iload tp4 0 PWL({' '.join(wave)})
+.tran 50u {20 * len(demand)}m"""]
+    signals = set()
+    for i in range(len(demand)):
+        # Approximate the two successive integrations and later filtered ADC.
+        t = i * 20000
+        deck.extend(
+            [
+                f".meas tran d{i} avg v(diff) from={t+300}u to={t+832}u",
+                f".meas tran b{i} avg v(mn) from={t+832}u to={t+1364}u",
+                f".meas tran a{i} find v(adc) at={t+2900}u",
+            ]
+        )
+        signals.update((f"d{i}", f"b{i}", f"a{i}"))
+    values = measure("\n".join([*deck, ".end", ""]), signals)
+    rows = [trace.HEADER]
+    for i in range(len(demand)):
+        # Model finite code steps, nominal on-board arithmetic and a measured offset.
+        drop = 80 * round((values[f"d{i}"] * 1e6 + FIT_OFFSET_UV) / 80)
+        mv = 4 * round(values[f"b{i}"] * 250)
+        adc = 2 * round(values[f"a{i}"] * 1000)
+        j1 = mv * 1000 + drop
+        # TP3 is fixed inside the fit window. This exercise stops at the input.
+        rows.append(f"{i},{20000*i},0,3000,{mv},{drop},{j1},{drop},{j1*drop//1000000},4200,{adc}")
+    return trace.read(StringIO("\n".join(rows)), FIT_SHUNT, FIT_OFFSET_UV)
+
+
+def source_fit_check():
+    """Check the full CSV importer against independently simulated voltage and current."""
+    check_board()
+    first = trace.fit(*calibration_trace([35, 67, 103, 135, 160], 5.0))
+    repeat = [158, 115, 89, 62, 32]
+    check = trace.validate(first, *calibration_trace(repeat, 5.0))
+    if (
+        abs(first["intercept_v"] - 5.0) > 0.004
+        or abs(first["effective_ohm"] - FIT_CABLE) > 0.03
+        or check["max_residual_v"] > 0.005
+    ):
+        raise ValueError("Failed to recover the simulated cable or predict its second run")
+    changed = calibration_trace(repeat, 5.04)
+    try:
+        trace.validate(first, *changed)
+    except ValueError as exc:
+        if "20 mV" not in str(exc):
+            raise
+    else:
+        raise ValueError("Accepted a 40 mV supply change")
+    print(
+        f"Source check recovered {first['intercept_v']:.4f} V, {first['effective_ohm']:.4f} ohms. "
+        f"Repeat error {check['max_residual_v'] * 1000:.2f} mV. Rejected changed supply."
+    )
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     screen_inputs()
+    source_fit_check()
     discharge()
     transient("insert", ("J1", "J2"), (0.1, 5.0, 20.0))
     transient("warm", ("J1",), (0.1, 5.0, 20.0))

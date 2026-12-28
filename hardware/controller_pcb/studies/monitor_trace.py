@@ -19,7 +19,11 @@ import reservoir as r
 HEADER = "rev_d_seq,t_us,status,elapsed_us,bus_mv,shunt_uv,j1_uv,r38_ua,feed_uw,tp3_mv,tp4_adc_mv"
 MAX_RESIDUAL_V = 0.020
 MAX_TP4_DIFFERENCE_V = 0.150
-ERRORS = ("ok", "bus", "configuration", "late", "not_ready", "overflow", "range", "fixture")
+# Suppress binary subtraction noise on inclusive analysis limits. One
+# picovolt or picoamp is far below the resolution of either converter.
+FIT_EPS = 1e-12
+MIN_SPAN_A = 0.050
+ERRORS = ("ok", "bus", "configuration", "late", "not_ready", "overflow", "range", "fixture", "adc")
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,8 @@ def decode(fields, t, elapsed, shunt_ohm, zero_uv):
     ):
         raise ValueError(f"Inconsistent Rev D measurement at {t} us")
     drop = (uv - zero_uv) / 1e6
-    return Reading(t, bus / 1000, bus / 1000 + drop, drop / shunt_ohm, tp3 / 1000, tp4 / 1000)
+    j1_v = (j1 - zero_uv) / 1e6
+    return Reading(t, bus / 1000, j1_v, drop / shunt_ohm, tp3 / 1000, tp4 / 1000)
 
 
 def records(stream):
@@ -102,6 +107,13 @@ def read(stream, shunt_ohm=1.0, zero_uv=0):
     return points, stats
 
 
+def read_capture(path, shunt_ohm, zero_uv):
+    # The boot preamble may contain non-text UART bytes. Preserve them
+    # after the header so corrupt numbers still fail decoding.
+    with path.open(encoding="ascii", errors="surrogateescape", newline="") as stream:
+        return read(stream, shunt_ohm, zero_uv)
+
+
 def describe(points, stats):
     return {
         "counts": dict(stats),
@@ -137,15 +149,23 @@ def stable_bands(points, stats):
     ):
         raise ValueError("Source, current direction or reservoir outside the screening window")
     bands = defaultdict(list)
-    for i in range(0, len(points) - 4, 5):
+    # A step or a disagreement may start on any sample, including in
+    # the final four rows. Keep the equal weighting by current band.
+    for i in range(len(points) - 4):
         window = points[i : i + 5]
         current = [p.amps for p in window]
         volts = [p.j1 for p in window]
-        if max(current) - min(current) <= 0.002 and max(volts) - min(volts) <= 0.010:
-            # C16 filters the second reading. Only compare slow, stable loads.
-            if median(p.tp4_difference for p in window) > MAX_TP4_DIFFERENCE_V:
-                raise ValueError("TP4 ADC and U15 disagree on a stable window")
-            bands[round(median(current) * 100)].append((median(current), median(volts)))
+        if (
+            max(current) - min(current) > 0.002 + FIT_EPS
+            or max(volts) - min(volts) > 0.010 + FIT_EPS
+        ):
+            continue
+        # C16 filters the second reading. Only compare slow, stable loads.
+        if median(p.tp4_difference for p in window) > MAX_TP4_DIFFERENCE_V + FIT_EPS:
+            raise ValueError("TP4 ADC and U15 disagree on a stable window")
+        center = median(current)
+        key = math.floor((center + 0.005 + FIT_EPS) * 100)
+        bands[key].append((center, median(volts)))
     return bands
 
 
@@ -155,7 +175,7 @@ def support(bands):
     if len(pairs) < 4:
         raise ValueError("Need four stable 10 mA bands from one source")
     amps, volts = zip(*pairs)
-    if max(amps) - min(amps) < 0.050:
+    if max(amps) - min(amps) < MIN_SPAN_A - FIT_EPS:
         raise ValueError("Need at least 50 mA of observed current variation")
     return amps, volts
 
@@ -170,7 +190,11 @@ def fit(points, stats):
     amps, volts = support(bands)
     slope, intercept = linear_regression(amps, volts)
     residual = max_error(bands, intercept, slope)
-    if slope > 0 or not 4.75 <= intercept <= 5.25 or residual > MAX_RESIDUAL_V:
+    if (
+        slope > 0
+        or not 4.75 - FIT_EPS <= intercept <= 5.25 + FIT_EPS
+        or residual > MAX_RESIDUAL_V + FIT_EPS
+    ):
         raise ValueError("Inconsistent load line, check source changes or non-linear droop")
     return {
         "bands": len(bands),
@@ -186,11 +210,11 @@ def validate(line, points, stats):
     bands = stable_bands(points, stats)
     amps, _ = support(bands)
     residual = max_error(bands, line["intercept_v"], -line["effective_ohm"])
-    if residual > MAX_RESIDUAL_V:
+    if residual > MAX_RESIDUAL_V + FIT_EPS:
         raise ValueError("Source fit missed the second run by more than 20 mV")
     low, high = line["current_a"]
     overlap = [max(low, min(amps)), min(high, max(amps))]
-    if overlap[1] - overlap[0] < 0.050:
+    if overlap[1] - overlap[0] < MIN_SPAN_A - FIT_EPS:
         raise ValueError("Need at least 50 mA of common support on both runs")
     return {"bands": len(bands), "common_current_a": overlap, "max_residual_v": residual}
 
@@ -252,9 +276,10 @@ def fit_report(args, points, stats):
     report = {"source_fit": line}
     check = None
     if args.validate_on:
-        with args.validate_on.open(newline="") as stream:
-            other, counts = read(stream, args.shunt_ohm, args.zero_uv)
-        if other == points:
+        other, counts = read_capture(args.validate_on, args.shunt_ohm, args.zero_uv)
+        # Each usable run starts at sequence zero. Retiming or trimming
+        # the end of the same log gives no new evidence.
+        if all(replace(a, us=b.us) == b for a, b in zip(points, other)):
             raise ValueError("Use a different run to validate the source fit")
         check = validate(line, other, counts)
         report["second_run"] = check
@@ -277,8 +302,7 @@ def main():
         parser.error("--validate-on requires --fit-source")
     r.check_board()
     try:
-        with args.capture.open(newline="") as stream:
-            points, stats = read(stream, args.shunt_ohm, args.zero_uv)
+        points, stats = read_capture(args.capture, args.shunt_ohm, args.zero_uv)
         report = describe(points, stats)
         report.update(shunt_ohm=args.shunt_ohm, zero_uv=args.zero_uv)
         if args.fit_source:
