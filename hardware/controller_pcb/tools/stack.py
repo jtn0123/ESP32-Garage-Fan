@@ -11,7 +11,7 @@ WING_TOP = STANDOFF + WING_T
 PANEL_T = 2.1  # maximum including adhesive, with a further gap in the lid
 GLASS_TOP = WING_TOP + PANEL_T
 
-# Samtec MTSW-1xx-09-L-S-460. Retain factory mating tips. Trim solder tails.
+# Samtec HMTSW, single row, lead 09, 0.460 inch exposed post. Trim tails only.
 PITCH = 2.54
 POST = 0.64
 INSULATOR = 2.54

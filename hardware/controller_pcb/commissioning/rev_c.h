@@ -3,6 +3,7 @@
 // Executable commissioning specification for the Rev C fixture. This is
 // deliberately outside the deployed Feather environment. No GPIO driver,
 // battery approval, automatic charge request or live fan command is supplied.
+#include <algorithm>
 #include <cstdint>
 
 namespace rev_c {
@@ -38,17 +39,22 @@ struct Status {
     // is consistent with a board that still has the hardware gate off.
     return (stat0 & 0x60) == 0x20 || (stat0 & 0x60) == 0x40;
   }
+  bool stat1_ok() const { return (stat1 & 0xdc) == 0; }
   bool charge_ok() const {
     // VIN good, TS connected, no limit loop, voltage/TS/timer/RC flags clear.
     // Only the two charge-state bits and unused wake flags can vary.
-    return (stat0 & 0x9f) == 1 && (stat1 & 0xdc) == 0 && flags == 0;
+    return (stat0 & 0x9f) == 1 && stat1_ok() && flags == 0;
   }
 };
 
-enum class State { Cold, NoCell, Inhibited, Charging, Finished, Fault };
+// VoltageLimit records why the host inhibited. A /CE transition can
+// clear timer evidence, so it cannot establish a normal charger finish.
+enum class State { Cold, NoCell, Inhibited, Charging, Finished, Fault, VoltageLimit };
 
 // IO is a fixture adapter. read/write return success and must have bounded
-// timeouts. charge(false) directly drives GPIO16 low, independently of I2C.
+// timeouts. While charging, read_with_timeout(addr, out, ms) must also
+// honor the remaining time across retries. Never recover a stuck bus
+// while the gate is high. charge(false) directly drives GPIO16 low.
 // consume_permit() atomically spends a single operator authorization in
 // persistent storage BEFORE any charge enable. A reset cannot restore it.
 template <typename IO>
@@ -91,9 +97,14 @@ class Charger {
         return stop(State::Fault);
       return false;
     }
-    if (!eligible(s) || s.battery_mv >= 4000 || !ready_while_inhibited() || !verify(kDisabled) ||
-        !io_.consume_permit() || !eligible(s) || !io_.write(kCurrent, kEnabled) ||
-        !verify(kEnabled) || !ready_while_inhibited() || !eligible(s))
+    if (!eligible(s) || s.battery_mv >= 4000 || !ready_while_inhibited() || !verify(kDisabled))
+      return stop(State::Fault);
+    // Recheck after the bus and after the durable permit operation. A
+    // stalled preflight should not use up an unspent authorization.
+    if (!eligible(s) || !io_.consume_permit() || !eligible(s))
+      return stop(State::Fault);
+    if (!io_.write(kCurrent, kEnabled) || !verify(kEnabled) || !ready_while_inhibited() ||
+        !eligible(s))
       return stop(State::Fault);
     started_ = last_poll_ = io_.now();
     state_ = State::Charging;
@@ -104,19 +115,29 @@ class Charger {
   bool poll(const Sample& s) {
     if (state_ != State::Charging)
       return false;
-    if (!running(s) || !snapshot() || !last_.charge_ok() || !verify(kEnabled) || !running(s))
+    if (!eligible(s) || !remaining_ms(s))
+      return stop(State::Fault);
+    // The ADC alone is enough to cut power to the gate. Read any pending
+    // faults only after inhibiting, so a slow bus cannot postpone the stop.
+    if (s.battery_mv >= 4000)
+      return stop(State::VoltageLimit);
+    if (!snapshot(&s) || !last_.charge_ok())
       return stop(State::Fault);
     // Done and host-disabled share a status code. Both require inhibition.
-    if ((last_.stat0 & 0x60) == 0x60 || s.battery_mv >= 4000)
+    if ((last_.stat0 & 0x60) == 0x60)
       return stop(State::Finished);
     // Don't hold /CE active indefinitely if the part reports no charging.
     if ((last_.stat0 & 0x60) == 0 && io_.now() - started_ >= 1000)
+      return stop(State::Fault);
+    if (!verify(kEnabled, &s))
       return stop(State::Fault);
     last_poll_ = io_.now();
     return true;
   }
 
-  void inhibit() { stop(state_ == State::Fault ? State::Fault : State::Finished); }
+  void inhibit() {
+    stop(state_ == State::Fault || state_ == State::VoltageLimit ? state_ : State::Finished);
+  }
 
  private:
   static constexpr uint8_t kCurrent = 0x04, kDisabled = 0xa0, kEnabled = 0x20;
@@ -139,40 +160,53 @@ class Charger {
   State state_ = State::Cold;
   Status last_{};
   uint32_t started_ = 0, last_poll_ = 0;
-  bool snapshot() {
-    return io_.read(0x01, last_.stat1) && io_.read(0x02, last_.flags) &&
-           io_.read(0x00, last_.stat0);
+  uint32_t remaining_ms(const Sample& s) const {
+    const uint32_t now = io_.now();
+    const uint32_t age = now - s.at_ms, gap = now - last_poll_, run = now - started_;
+    if (age >= kMaxSampleMs || gap >= kMaxServiceGapMs || run >= kMaxChargeMs)
+      return 0;
+    return std::min({kMaxSampleMs - age, kMaxServiceGapMs - gap, kMaxChargeMs - run});
+  }
+  bool read(uint8_t address, uint8_t& value, const Sample* active) {
+    if (!active)
+      return io_.read(address, value);
+    const uint32_t budget = remaining_ms(*active);
+    return budget && io_.read_with_timeout(address, value, budget) && remaining_ms(*active);
+  }
+  bool snapshot(const Sample* active = nullptr) {
+    // STAT1 and FLAG are read-to-clear. Stop on the first known fault
+    // while live. With the gate off, capture all three registers.
+    last_ = {};
+    return read(0x01, last_.stat1, active) && (!active || last_.stat1_ok()) &&
+           read(0x02, last_.flags, active) && (!active || !last_.flags) &&
+           read(0x00, last_.stat0, active);
   }
   bool ready_while_inhibited() {
     return snapshot() && last_.charge_ok() && !last_.reports_charging();
   }
-  bool verify(uint8_t current) {
+  bool verify(uint8_t current, const Sample* active = nullptr) {
     uint8_t v = 0;
-    if (!io_.read(kCurrent, v) || v != current)
+    if (!read(kCurrent, v, active) || v != current)
       return false;
     for (const auto& reg : settings) {
-      if (!io_.read(reg.address, v) || v != reg.value)
+      if (!read(reg.address, v, active) || v != reg.value)
         return false;
     }
     return true;
   }
   bool eligible(const Sample& s) const {
-    return io_.now() - s.at_ms <= kMaxSampleMs && s.measurements_ok && s.rails_stable &&
+    return io_.now() - s.at_ms < kMaxSampleMs && s.measurements_ok && s.rails_stable &&
            s.external_source_proven && s.approved_cell && s.watchdog_proven && s.probes_ok &&
            !s.maintenance && s.pack_deci_c >= 150 && s.pack_deci_c <= 350 && s.battery_mv >= 3400 &&
            s.battery_mv <= 4050 && s.reservoir_mv >= 4400 && s.reservoir_mv <= 5250;
-  }
-  bool running(const Sample& s) const {
-    return eligible(s) && io_.now() - started_ < kMaxChargeMs &&
-           io_.now() - last_poll_ <= kMaxServiceGapMs;
   }
   bool stop(State reason) {
     // Always do this first. Even a wedged bus must leave the physical
     // inhibit asserted. No further starts from either terminal state.
     io_.charge(false);
-    uint8_t stopped = 0;
-    bool confirmed =
-        io_.write(kCurrent, kDisabled) && io_.read(kCurrent, stopped) && stopped == kDisabled;
+    bool confirmed = io_.write(kCurrent, kDisabled) && verify(kDisabled);
+    if (confirmed && reason == State::VoltageLimit)
+      confirmed = snapshot() && last_.charge_ok();
     state_ = confirmed ? reason : State::Fault;
     return false;
   }

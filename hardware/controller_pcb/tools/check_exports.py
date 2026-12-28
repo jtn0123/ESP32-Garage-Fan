@@ -3,24 +3,12 @@
 from pathlib import Path
 import sys
 
+from kit_manifest import PRINTS
 import numpy as np
 from PIL import Image
 from pypdf import PdfReader
 import stack
 from verify_fit import read, require
-
-PRINTS = (
-    "case_base",
-    "case_lid",
-    "case_button",
-    "case_button_short",
-    "case_faceplate",
-    "case_base_battery",
-    "case_base_battery_long",
-    "case_battery_shield",
-    "fan_cable_tag",
-    "sensor_holder",
-)
 
 
 def walls(path, mesh):

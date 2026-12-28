@@ -63,6 +63,69 @@ def gap(name, a, b, limit):
     return d
 
 
+def pickup(i, x, y):
+    """An insulated bench lead up to 1 mm across, routed at Z 3 to 4."""
+
+    def run(x0, y0, x1, y1):
+        return case.at(
+            min(x0, x1) - 0.5, min(y0, y1) - 0.5, 3, max(x0, x1) + 0.5, max(y0, y1) + 0.5, 4
+        )
+
+    tip = case.cyl(x, y, 1, 0.01, 4)
+    if i <= 6:
+        # Exit left. Dogleg TP6 toward the ports to avoid crossing TP5.
+        outlet = y + 1.6 if i == 6 else y
+        return tip.union(run(x, y, x, outlet)).union(run(x, outlet, -1, outlet)).val()
+    # Exit by the exposed test row. Leave room for the H4 standoff.
+    lane = x - 1.5 if i == 9 else x
+    _, edge = case.spot("TP1")
+    path = tip.union(run(x, y, lane, y)).union(run(lane, y, lane, edge))
+    return path.union(case.cyl(lane, edge, 1, 3, 25)).val()
+
+
+def service_access(board, wing):
+    """Test all fourteen connections together on the unshelled bench assembly."""
+    probes = []
+    for i in range(1, 15):
+        ref = f"TP{i}"
+        x, y = case.spot(ref)
+        tip = case.cyl(x, y, 1, 0.01, 25).val()
+        if 4 <= i <= 9:
+            require(overlap(tip, wing) > EPS, f"Update display access instructions for {ref}")
+            tip = pickup(i, x, y)
+            require(len(tip.Solids()) == 1, f"Broken pickup path at {ref}")
+            gap(f"temporary {ref} lead to display", tip, wing, 0.30)
+        probes.append((ref, tip))
+    check_pairs(probes, board)
+    check_pairs(probes)
+    print("Open bench: 8 straight probe paths, 6 temporary leads under the Wing.")
+
+
+def antenna_spacing(board, base, accessories, deep):
+    """Measure from U1's modeled antenna. These distances do not predict RF range."""
+    x, y = case.spot("U1")
+    (module,) = [
+        s
+        for _, s in board
+        if abs(s.BoundingBox().center.x - x) < EPS and abs(s.BoundingBox().center.y + y) < EPS
+    ]
+    antenna = max(module.Solids(), key=lambda s: s.BoundingBox().xmin)
+    magnets = [
+        s
+        for _, s in accessories
+        if abs(s.BoundingBox().xlen - case.MAGNET_D) < EPS
+        and abs(s.BoundingBox().zlen - case.MAGNET_T) < EPS
+    ]
+    require(len(magnets) == 6, "Expected six mounting magnets")
+    nearest = min(gap("antenna to magnet", antenna, disc, 15) for disc in magnets)
+    steel = antenna.BoundingBox().zmin - base.BoundingBox().zmin
+    if deep:
+        require(steel >= 15, "Lost the deep back's steel clearance")
+    print(
+        f"Modeled antenna to steel {steel:.2f} mm, closest disc {nearest:.2f} mm. Test RF on steel."
+    )
+
+
 def board_components(path, battery):
     model = read(path)
     # align_step placed the component seating plane at z=0. Check the real tips.
@@ -132,6 +195,7 @@ def board_components(path, battery):
             gap("maximum EDLC to lid", gauge, printed("case_lid"), 0.5)
     named = [(f"assembly {i}", s) for i, s in enumerate(pieces)]
     check_pairs(named)
+    service_access(named, wing)
     print(
         f"{path}: {len(pieces)} groups, {len(model.Solids())} valid solids, double sockets,"
         f" {z.STANDOFF-z.SOCKET_DEPTH-z.CAN_D-z.CAN_LIFT:.2f} mm vertical can margin",
@@ -232,9 +296,23 @@ def front_checks(board, lid, plate):
     )
 
 
-def shell_checks(base, lid):
+def shell_checks(base, lid, board):
     for dz in (1.2, 0.6, 0.1, 0):
         gap("lid installation", lid.translate((0, 0, dz)), base, 0.29)
+    # Sweep the overhanging connector bodies past the lip. Use individual
+    # solids so a through-hole tab behind the front wall doesn't enlarge
+    # the nose of J1 all the way down to the tab's tip.
+    overhangs = 0
+    for _, part in board:
+        if -part.BoundingBox().ymin <= case.H + case.GAP:
+            continue
+        overhangs += 1
+        for solid in part.Solids():
+            b = solid.BoundingBox()
+            if -b.ymin > case.H + case.GAP:
+                sweep = case.at(b.xmin, -b.ymax, b.zmin, b.xmax, -b.ymin, b.zmax + case.LIP)
+                gap("port installation", sweep.val(), base, 0.35)
+    require(overhangs == 2, "Expected the J1 and J2 noses through the rear lip")
     # Centre on the actual connector axes, independent of aperture size.
     for x, z0, w, h, name in case.PLUG_GAUGES:
         swept = (
@@ -245,6 +323,25 @@ def shell_checks(base, lid):
         )
         for s in (base, lid):
             gap(name + " plug insertion", swept, s, 0.35)
+
+
+def power_route(cell, end):
+    """Reserve a continuous wire corridor from the block's cable end to J6."""
+    b = cell.BoundingBox()
+    top = b.zmax
+    mid = (b.zmax + b.zmin) / 2
+    x0, y0, x1, y1 = case.PLUG
+    plug = case.at(x0, y0, -6.50, x1, y1, -1.80)
+    route = plug.union(case.at(30, 37, -5.5, 36, 41.2, -3.5))
+    route = route.union(case.at(30, 37, top + 0.6, 36, 39, -4.5))
+    # Return above the block through the notch. Reserve 4.5 mm beyond
+    # the cable end for the fold. A real wire still needs a bend trial.
+    route = route.union(case.at(30, 37, top + 0.6, 36, end + 4.5, top + 2.6))
+    route = route.union(case.at(30, end + 0.6, mid - 1, 36, end + 4.5, top + 2.6))
+    gap("return to pack", route.val(), cell, 0.59)
+    route = route.union(case.at(30, end, mid - 1, 36, end + 2, mid + 1)).val()
+    require(len(route.Solids()) == 1 and route.distance(cell) < EPS, "Detached pack leads")
+    return route
 
 
 def pack_checks(which, base, board):
@@ -278,17 +375,23 @@ def pack_checks(which, base, board):
     check_pairs(probes + [("NTC leads", leads)], board + [("base", base)])
     # J6 shroud projects to y=45.45. The seated plug and twin insulated
     # lead bundles route through the open notch, clear of the solder side.
-    x0, y0, x1, y1 = case.PLUG
-    plug = case.at(x0, y0, -6.50, x1, y1, -1.80)
-    loom = plug.union(case.at(30, 37, -5.5, 36, 41.2, -3.5))
-    loom = loom.union(case.at(30, 37, -8.4, 36, 38.8, -4.5))
-    loom = loom.union(case.at(37.75, 37, -4.7, 43.55, 52.3, -3.20))
+    power = power_route(cell, y + h)
+    (socket,) = [s for _, s in board if s.BoundingBox().zmin < -6]
+    require(power.distance(socket) < EPS, "J6 plug does not seat")
+    loom = case.at(37.75, 37, -4.7, 43.55, 52.3, -3.20)
     loom = loom.union(case.at(38, 37, -6.0, 43, 38.8, -3.90))
-    loom = loom.union(case.at(38, 50.9, -4.7, 43.4, 52.3, -1.75)).val()
-    require(overlap(loom, leads) > 0, "Disconnected loom route")
-    gap("cable to pack", loom, cell, 0.50)
-    gap("cable to shield", loom, shield, 0.35)
-    check_pairs([("plug/harness", loom)], board + [("base", base)])
+    loom = loom.union(case.at(38, 50.9, -4.7, 43.4, 52.3, -case.BOARD_T)).val()
+    require(len(loom.Solids()) == 1 and overlap(loom, leads) > 0, "Disconnected J7 loom")
+    x7, y7 = case.spot("J7")
+    for pin in range(3):
+        require(loom.isInside((x7 + 2 * pin, -y7, -case.BOARD_T - 0.01)), "Missed J7 pad")
+    gap("J7 cable to pack", loom, cell, 0.50)
+    gap("J6 to J7", power, loom, 0.5)
+    gap("J6 to probe leads", power, leads, 0.5)
+    harness = [("J6 leads", power), ("J7 leads", loom)]
+    for name, cable in harness:
+        gap(name + " to shield", cable, shield, 0.35)
+    check_pairs(harness, board + probes + [("base", base), ("block", cell)])
     for name, s in board:
         if s.BoundingBox().zmin < -1.7:
             gap("shield to solder side", shield, s, 0.4)
@@ -316,12 +419,13 @@ def check_assembly(step, battery=False):
     )
     for which, suffix in variants:
         base = printed("case_base" + suffix)
-        shell_checks(base, lid)
+        shell_checks(base, lid, board)
         if battery:
             pack_checks(which, base, board)
         extras = printed("case_extras" + (suffix or "_fitted"))
         named = [("extra " + str(i), s) for i, s in enumerate(extras.Solids())]
         require(len(named) == (33 if battery else 29), "Missing assembly parts")
+        antenna_spacing(board, base, named, battery)
         # Six screws each side, inserted from opposite ends. Gauge the
         # screw tips in the actual reimported STEP rather than only the formula.
         screws = [

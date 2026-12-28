@@ -152,7 +152,15 @@ board and still be unable to restart it by itself.
 
 U1 is the ESP32-S3-MINI-1-N4R2 (4 MB flash, 2 MB PSRAM). Keep the antenna
 end clear through all copper layers and free of nearby magnetic and metal
-fasteners. Choose the flash layout, recovery path and two update slots at
+fasteners. The module ends flush with the PCB. FR4 remains below its
+antenna, the Wing PCB is about 14.27 mm away and a steel mounting surface
+is only 8.50 mm away with the standard base. These fall short of
+[Espressif's placement and clearance guidance](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/pcb-layout-design.html).
+Compare the standard base and an [empty deep back on steel](../hardware/controller_pcb/README.md#mounting-and-radio-clearance).
+Only the latter provides 23.00 mm to the wall. Qualify the complete radio
+installation, including the housing, display, cables and actual mounting.
+
+Choose the flash layout, recovery path and two update slots at
 the first wired flash. Use a separate target. The existing Feather code
 holds GPIO17 high as a spare, and the
 [compile-time guard](../firmware/arduino/src/feather_target.h) blocks that
@@ -308,20 +316,37 @@ low within one second.
    stable rails, both probes valid, no service operation, supervision
    proved, V_RES 4.40–5.25 V, settled VBAT ≥3.40 and <4.00 V, STAT0 VIN
    good, TS normal, no limit loop or fault and fresh measurements. Reject
-   samples older than 250 ms. Consume the independent authorization once
-   before enabling. A reset must not restore it.
+   charge samples aged 250 ms or more. Recheck after preflight, consume
+   the independent authorization once, then check again before enabling.
+   A reset must not restore a spent permit.
 5. Only then write **0x04 ← 0x20**, which clears CHG_DIS. Verify settings,
    status and sample freshness again. Set GPIO16 high **last**. Check
-   periodically with a maximum service gap of 500 ms. The watchdog is
-   mandatory because a charger reset may restore a 4.2 V target.
+   early enough to complete each poll in less than 500 ms since the last
+   completed one. While GPIO16 is high the adapter must bound every read,
+   including retries, by the time left to the earliest of sample expiry,
+   service deadline and 12-hour limit. Check the clock again after every
+   transfer. A stalled CPU or a driver that ignores its timeout still
+   requires independent watchdog inhibition. A charger reset may restore
+   a 4.2 V target.
 6. On loss of any prerequisite, time limit, bus error, readback mismatch,
    source loss or fault, drive GPIO16 low immediately, then attempt
-   0x04 ← 0xA0. Read it back even on a normal stop. Latch a fault on any
-   failed inhibit or mismatch. Stop at 4.00 V or CHG_STAT = 11, which
-   can also mean host-disabled. Above 4.05 V latch a fault. No
+   0x04 ← 0xA0. Read it and the remaining settings back even on a normal
+   stop. Latch a fault on any failed inhibit or mismatch. At 4.00 V
+   drive GPIO16 low **before any further bus access**, then check for
+   remaining charger faults with the gate off. Above 4.05 V latch a
+   fault. During normal polling cut the gate on the first fault or on
+   CHG_STAT = 11, which can also mean host-disabled. No
    automatic rearm, trickle maintenance or retry. A 700 mAh refill at
    50 mA would take at least 14 hours. A 12-hour timeout requires
    investigation even if the pack is still low.
+
+   The fixture records an ADC stop as `VoltageLimit` unless a fault is
+   observed. A /CE transition can clear the safety timer indication
+   ([TI §6.3.8.7 and table 6-11](https://www.ti.com/lit/ds/symlink/bq25186.pdf#page=30)).
+   U9 /INT is unconnected. A clean status read after inhibition cannot
+   exclude a simultaneous timeout. Preserve the current and /CE traces.
+   Both `VoltageLimit` and `Finished` block another start. Neither is
+   proof that a cell reached a full charge.
 7. On backup alone shed loads before 3.4 V, inhibit charging and writes
    and verify the shutdown path independently. In SHIP_RST, 0x20 requests
    shutdown and 0x40 requests ship mode. Confirm IN has actually fallen
@@ -337,16 +362,29 @@ locations and electrical connectivity. The Rev C order contains 113 placements
 across 46 catalogue numbers. An independent comparison with the
 [EasyEDA component library](https://easyeda.com/) covered 409 pad centres
 on 112 placements, including all eight U14 pads. The largest centre
-difference was 0.234 mm at U6. Check the full land overlap and orientation
-on the assembler proof. Review the duplicate connector grounds, stacked
-USB contacts and switch terminal groups by function. L1 has no usable
-library pad set in that comparison. Verify the 2.70 mm spacing against
-the [Cenker drawing](https://datasheet.lcsc.com/datasheet/pdf/aef54652dd45bb3b7212064007ae4354.pdf?productCode=C5120871#page=2).
+difference was 0.234 mm at U6. The two library rows differ symmetrically.
+The actual controller pads match [Bosch figure 21](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf#page=43)
+with 0.50 × 0.35 mm lands at 0.65 mm pitch, 1.025 mm either side of
+the package centre. Keep the package centred. Check pin 1, mask registration,
+land overlap and orientation on the assembler proof. Review the duplicate
+connector grounds, stacked USB contacts and switch terminal groups by function.
+
+L1 had no usable library pad set. The [Cenker A6 series drawing](https://datasheet.lcsc.com/datasheet/pdf/3cb2191996ac7fbbfc9ea7fec95a0606.pdf#page=2)
+includes CKCS4020-1.5uH/N. Its CKCS4020 row specifies a 1.00 mm gap
+between two 1.70 × 3.70 mm lands. The [older sheet attached to C5120871](https://datasheet.lcsc.com/datasheet/pdf/aef54652dd45bb3b7212064007ae4354.pdf?productCode=C5120871#page=2)
+shows 1.30 mm wide lands with a 1.40 mm gap. Both use 2.70 mm centres.
+Rev C uses A6 for C5120871. The
+[order tests](../hardware/controller_pcb/tests/order_files.py) compare
+the L1 and U6 copper, mask and stencil dimensions and offsets against
+these drawings relative to the actual placement centres.
 
 The release checks on the saved route found no ERC or DRC violations,
 unconnected pads, footprint errors or excluded checks. The plotted order
 has 116 nets, 441 logical pins, 301 plated holes or slots and eight
-non-plated holes. Minimum measured spacings are 0.150 mm between mask
+non-plated holes. The checker matches 474 front mask, 55 rear mask and
+414 front paste flashes, including stacked J2 contacts and 12 unnumbered
+stencil windows at U2, U3 and U9. The back stencil is empty.
+Minimum measured spacings are 0.150 mm between mask
 openings, 0.150 mm between paste apertures and 0.301 mm from copper to
 the nominal outline. Confirm the edge process and tolerances on the panel.
 

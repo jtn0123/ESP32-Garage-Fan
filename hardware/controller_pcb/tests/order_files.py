@@ -1,0 +1,121 @@
+"""Mutate private copies of the real BOM, CPL, mask and stencil exports."""
+
+import csv
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from gerbonara.graphic_objects import Flash
+from gerbonara.rs274x import GerberFile
+from gerbonara.utils import MM
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+import check_copper as order
+import release
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def flash_sizes(plot):
+    """Index Gerber flash dimensions by centre, in micrometres."""
+    sizes = {}
+    for obj in GerberFile.open(plot).objects:
+        if isinstance(obj, Flash):
+            (x0, y0), (x1, y1) = obj.bounding_box(unit=MM)
+            centre = round((x0 + x1) * 500), round((y0 + y1) * 500)
+            size = round((x1 - x0) * 1000), round((y1 - y0) * 1000)
+            sizes.setdefault(centre, []).append(size)
+    return sizes
+
+
+class OrderFiles(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = TemporaryDirectory(prefix="fan-order-")
+        cls.addClassCleanup(tmp.cleanup)
+        cls.addClassCleanup(os.chdir, Path.cwd())
+        os.chdir(tmp.name)
+        order.BUILD.mkdir()
+        shutil.copy2(ROOT / release.BOARD, release.BOARD)
+        subprocess.run([release.PY, ROOT / "tools/board_data.py"], check=True, timeout=60)
+        shutil.copytree(ROOT / "fab/gerbers", order.PLOTS)
+        for name in ("bom_jlcpcb.csv", "cpl_jlcpcb.csv", "fan_controller_gerbers.zip"):
+            shutil.copy2(ROOT / "fab" / name, order.FAB / name)
+        order.check_order()
+        order.check_apertures()
+        cls.artwork = json.loads((order.BUILD / "apertures.json").read_text())
+
+    def reject_edit(self, path, orig, replacement, check, message):
+        saved = path.read_bytes()
+        self.assertIn(orig, saved)
+        try:
+            path.write_bytes(saved.replace(orig, replacement, 1))
+            with self.assertRaisesRegex(ValueError, message):
+                check()
+        finally:
+            path.write_bytes(saved)
+
+    def test_order_identity(self):
+        bom = order.FAB / "bom_jlcpcb.csv"
+        cpl = order.FAB / "cpl_jlcpcb.csv"
+        for before, after, error in (
+            (b"22u,", b"2.2n,", "Wrong BOM value"),
+            (b"C_0805_2012Metric", b"C_0402_1005Metric", "Wrong BOM footprint"),
+            (b"C45783", b"C15850", "Wrong BOM references"),
+            (b"C1,C5,", b"C5,C5,", "Wrong BOM references"),
+        ):
+            with self.subTest(edit=after):
+                self.reject_edit(bom, before, after, order.check_order, error)
+        for before, after in ((b"mm,", b"in,"), (b"mm,Top", b"in,Top")):
+            with self.subTest(edit=after):
+                self.reject_edit(cpl, before, after, order.check_order, "CPL mismatch")
+
+    def test_manufacturer_land_patterns(self):
+        # Independent of KiCad's footprint. Both Cenker drawings have the
+        # same pitch. Only A6 specifies 1.70 mm lands. U6 uses Bosch fig. 21.
+        with (order.FAB / "cpl_jlcpcb.csv").open(newline="") as f:
+            centres = {
+                row["Designator"]: tuple(
+                    round(order.placement_mm(row[k]) * 1000) for k in ("Mid X", "Mid Y")
+                )
+                for row in csv.DictReader(f)
+            }
+        patterns = {
+            "L1": [(x, 0, 1700, 3700) for x in (-1350, 1350)],
+            "U6": [(x, y, 350, 500) for x in (-975, -325, 325, 975) for y in (-1025, 1025)],
+        }
+        for ext in (".gtl", ".gts", ".gtp"):
+            (plot,) = order.PLOTS.glob("*" + ext)
+            flashes = flash_sizes(plot)
+            for ref, pads in patterns.items():
+                cx, cy = centres[ref]
+                for dx, dy, w, h in pads:
+                    with self.subTest(layer=ext, part=ref, offset=(dx, dy)):
+                        self.assertEqual(flashes.get((cx + dx, cy + dy)), [(w, h)])
+
+    def test_missing_or_shifted_windows(self):
+        for ext, ref, pin in (".gtp", "U3", ""), (".gbs", "J6", "1"), (".gts", "J2", "B1"):
+            with self.subTest(layer=ext):
+                poly = next(p for r, n, p in self.artwork[ext] if (r, n) == (ref, pin))
+                x0, y0, x1, y1 = order.Polygon(poly).bounds
+                x, y = round((x0 + x1) * 5e5), round((y0 + y1) * 5e5)
+                flash = f"X{x}Y{y}D03*".encode()
+                shifted = f"X{x+50000}Y{y}D03*".encode()
+                (plot,) = order.PLOTS.glob("*" + ext)
+                self.reject_edit(plot, flash, b"", order.check_apertures, "Wrong aperture count")
+                self.reject_edit(plot, flash, shifted, order.check_apertures, "Wrong aperture on")
+
+    def test_extra_rear_paste(self):
+        (plot,) = order.PLOTS.glob("*.gbp")
+        extra = b"%ADD20C,0.500000*%\nD20*\nX130000000Y-110200000D03*\nM02*"
+        self.reject_edit(plot, b"M02*", extra, order.check_apertures, "Wrong aperture count")
+
+
+if __name__ == "__main__":
+    unittest.main()
