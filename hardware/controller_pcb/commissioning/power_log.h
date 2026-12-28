@@ -9,10 +9,12 @@ constexpr char kLogHeader[] =
 
 template <class Log>
 void write_row(Log& log, uint32_t seq, int64_t start, unsigned long elapsed,
-               const PowerReading& result, uint32_t tp3, uint32_t tp4) {
+               const PowerReading& result, int32_t tp3, int32_t tp4) {
   // The powered reservoir cannot be at zero. TP4 can reach zero when J1
   // goes away. Keep that evidence, but reject saturated or impossible ADCs.
   PowerStatus status = result.status;
+  if (status == PowerStatus::Ok && (tp3 < 0 || tp4 < 0))
+    status = PowerStatus::Adc;
   if (status == PowerStatus::Ok && (!tp3 || tp3 >= 6200 || tp3 % 2 || tp4 >= 6200 || tp4 % 2))
     status = PowerStatus::Range;
   log.printf("%lu,%lld,%u,%lu,", static_cast<unsigned long>(seq), static_cast<long long>(start),

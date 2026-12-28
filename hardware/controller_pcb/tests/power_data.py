@@ -6,7 +6,10 @@ from io import StringIO
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studies"))
 
@@ -20,6 +23,20 @@ def stream(*rows):
 
 
 VALID = "0,4294967300,0,3400,4800,200000,5000000,200000,1000000,4112,4808"
+
+
+def steady_capture(levels, *, start=0, delta=0, adc_delta=0):
+    """Nominal R38 on a 5 V source with one ohm of cable. All units on the CSV grid."""
+    rows = []
+    for i, ma in enumerate(levels):
+        bus = 5000 - 2 * ma + delta
+        j1 = (bus + ma) * 1000
+        ua = ma * 1000
+        rows.append(
+            f"{i},{start + 20000 * i},0,2800,{bus},{ua},{j1},{ua},"
+            f"{j1 * ua // 1000000},4200,{bus + adc_delta}"
+        )
+    return stream(*rows)
 
 
 class TraceTest(unittest.TestCase):
@@ -39,8 +56,8 @@ class TraceTest(unittest.TestCase):
             trace.fit(points, stats)
 
     def test_gaps(self):
-        rows = [VALID] + [f"{n},{4294967300+20000*n},{n},3500,,,,,,," for n in range(1, 8)]
-        rows.append("9,4295147300,0,3400,4800,200000,5000000,200000,1000000,4112,4808")
+        rows = [VALID] + [f"{n},{4294967300+20000*n},{n},3500,,,,,,," for n in range(1, 9)]
+        rows.append("10,4295167300,0,3400,4800,200000,5000000,200000,1000000,4112,4808")
         points, stats = trace.read(stream(*rows))
         self.assertEqual(len(points), 2)
         self.assertEqual(stats["lost"], 1)
@@ -66,6 +83,7 @@ class TraceTest(unittest.TestCase):
             VALID.replace("4808", "4011"),
             VALID.replace(",0,3400", ",7,3400"),
             VALID.replace(",0,3400", ",8,3400"),
+            "0,4294967300,9,3400,,,,,,,",
             VALID.replace("4112", "NaN"),
             VALID[:-6],
             VALID + "\n" + VALID,
@@ -96,6 +114,16 @@ class TraceTest(unittest.TestCase):
             points, _ = trace.read(stream(VALID), shunt, zero)
             self.assertAlmostEqual(points[0].amps, (200000 - zero) / 1e6 / shunt)
 
+    def test_uart_noise_only_before_header(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "serial.csv"
+            data = stream(VALID).getvalue().encode("ascii")
+            path.write_bytes(b"boot\xff\xc0\r\n" + data)
+            self.assertEqual(trace.read_capture(path, 1, 0), trace.read(stream(VALID)))
+            path.write_bytes(data.replace(b"4112", b"41\xff12"))
+            with self.assertRaises(ValueError):
+                trace.read_capture(path, 1, 0)
+
     def test_missing_first_samples(self):
         points, stats = trace.read(stream("3" + VALID[1:]))
         self.assertEqual(stats["lost"], 3)
@@ -116,6 +144,57 @@ class TraceTest(unittest.TestCase):
         for i in range(1, 5):
             points[i] = replace(points[i], tp4_adc=4.78)
         self.assertEqual(len(trace.stable_bands(points, {})), 1)
+
+    def test_every_steady_window(self):
+        levels = [40] * 5 + [80] * 5 + [120] * 5 + [160] * 5
+        for lead in range(5):
+            points, counts = trace.read(steady_capture([20] * lead + levels))
+            self.assertAlmostEqual(trace.fit(points, counts)["effective_ohm"], 1)
+        # Four wrong readings can straddle two groups or follow the last full one.
+        for bad in (range(3, 7), range(25, 29)):
+            points, counts = trace.read(steady_capture([40] * 5 + levels + [160] * 4))
+            for i in bad:
+                points[i] = replace(points[i], tp4_adc=points[i].bus + 0.300)
+            with self.assertRaisesRegex(ValueError, "TP4 ADC"):
+                trace.fit(points, counts)
+
+    def test_exact_fit_boundaries(self):
+        levels = [40] * 5 + [56] * 5 + [72] * 5 + [90] * 5
+        first = trace.fit(*trace.read(steady_capture(levels, adc_delta=150)))
+        self.assertEqual(first["current_a"], [0.04, 0.09])
+        second = trace.validate(first, *trace.read(steady_capture(levels, delta=20)))
+        self.assertAlmostEqual(second["max_residual_v"], 0.020)
+        with self.assertRaisesRegex(ValueError, "TP4 ADC"):
+            trace.fit(*trace.read(steady_capture(levels, adc_delta=152)))
+        with self.assertRaisesRegex(ValueError, "50 mA"):
+            trace.fit(*trace.read(steady_capture(levels[:-5] + [88] * 5)))
+        with self.assertRaisesRegex(ValueError, "20 mV"):
+            trace.validate(first, *trace.read(steady_capture(levels, delta=24)))
+
+    def test_window_spread_and_band_edges(self):
+        points, stats = trace.read(steady_capture([40] * 5))
+        first = points[0]
+        for da, dv, steady in ((0.002, 0.010, True), (0.00201, 0, False), (0, 0.012, False)):
+            points[0] = replace(first, amps=first.amps + da, j1=first.j1 + dv)
+            self.assertEqual(bool(trace.stable_bands(points, stats)), steady)
+        for ma, band in ((44, 4), (45, 5), (54, 5), (55, 6)):
+            row = replace(first, amps=ma / 1000)
+            self.assertEqual(list(trace.stable_bands([row] * 5, stats)), [band])
+
+    def test_validation_needs_distinct_measurements(self):
+        levels = [40] * 5 + [80] * 5 + [120] * 5 + [160] * 5
+        points, stats = trace.read(steady_capture(levels))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "repeat.csv"
+            args = SimpleNamespace(validate_on=path, shunt_ohm=1, zero_uv=0)
+            for extra in ([], [160] * 10):
+                path.write_text(steady_capture(levels + extra, start=80000).getvalue())
+                with self.assertRaisesRegex(ValueError, "different run"):
+                    trace.fit_report(args, points, stats)
+            path.write_text(steady_capture(levels, delta=8).getvalue())
+            with patch.object(trace, "sweep", return_value={}):
+                repeat = trace.fit_report(args, points, stats)["second_run"]
+            self.assertAlmostEqual(repeat["max_residual_v"], 0.008)
 
     def test_noisy_or_narrow_range(self):
         for series in (
@@ -172,8 +251,6 @@ class TraceTest(unittest.TestCase):
         self.assertTrue(all(not row["load_in_fit_range"] for row in rows))
 
     def test_sweep_accounting(self):
-        from unittest.mock import patch
-
         line = {"intercept_v": 5, "effective_ohm": 0.5, "current_a": [0.04, 0.16]}
         plants = set(r.corners(voltages=(5,)))
         self.assertEqual(len(plants), 108)

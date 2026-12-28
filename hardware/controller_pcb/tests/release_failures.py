@@ -198,4 +198,5 @@ def test():
 
 if __name__ == "__main__":
     subprocess.run([sys.executable, ROOT / "tests/order_files.py"], check=True, timeout=120)
+    subprocess.run([sys.executable, ROOT / "tests/print_files.py"], check=True, timeout=120)
     test()

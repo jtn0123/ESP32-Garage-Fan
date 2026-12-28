@@ -96,6 +96,14 @@ void conversion() {
     write_row(log, 2, 4295007300LL, 3400, r, bad, 4808);
     assert(log.out == "2,4295007300,6,3400,,,,,,,\n");
   }
+  for (bool first : {false, true}) {
+    log.out.clear();
+    write_row(log, 3, 60000, 3400, r, first ? -1 : 4200, first ? 4800 : -1);
+    assert(log.out == "3,60000,8,3400,,,,,,,\n");
+  }
+  log.out.clear();
+  write_row(log, 4, 80000, 3400, zero, 4200, 0);
+  assert(log.out == "4,80000,0,3400,0,0,0,0,0,4200,0\n");
 }
 
 void failures() {
@@ -108,6 +116,8 @@ void failures() {
     slow.slow = i;
     rejection(read_power(slow), PowerStatus::Late);
     assert(static_cast<int>(slow.calls.size()) == i);
+    if (i <= 2)
+      assert(slow.us == 100u + 10000u + 300u * (i - 1));  // no wait after late trigger
   }
   Fake wrong;
   wrong.config = 0;

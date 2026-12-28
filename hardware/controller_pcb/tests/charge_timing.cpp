@@ -5,6 +5,7 @@ struct SlowBus : Fixture {
   unsigned live_reads = 0;
   unsigned stall_at = 0;
   uint32_t cut_at = 0;
+  uint32_t enable_delay = 0;
   bool clear_timer_at_cut = false;
   std::vector<uint32_t> budgets;
 
@@ -15,6 +16,8 @@ struct SlowBus : Fixture {
         reg[1] &= ~0x04;
     }
     Fixture::charge(enable);
+    if (enable)
+      ms += enable_delay;
   }
   bool read(uint8_t address, uint8_t& value) {
     assert(!gate);  // all reads with the gate high must use the bounded API
@@ -83,7 +86,67 @@ static void known_stop() {
   }
 }
 
+static void verify_inhibit() {
+  for (int stop = 0; stop < 3; ++stop) {
+    for (uint8_t status : {0x20, 0x40, 0x60}) {
+      SlowBus f;
+      TimedCharge c(f);
+      enable(c, f);
+      auto s = sample(f);
+      f.status_after_cut = status;
+      if (stop == 0) {
+        c.inhibit();
+      } else {
+        if (stop == 1)
+          s.battery_mv = 4000;
+        else
+          f.reg[0] = 0x61;  // chip reported done before the cut
+        assert(!c.poll(s));
+      }
+      auto expected = stop == 1 ? State::VoltageLimit : State::Finished;
+      assert(!f.gate && f.reg[4] == 0xa0 && f.cut_at == s.at_ms);
+      assert(c.state() == (status == 0x60 ? expected : State::Fault));
+      assert(c.status().stat0 == (status | 1));
+      assert(!c.request(sample(f)) && f.starts == 1);
+      if (status != 0x60) {
+        f.reg[0] = 0x61;
+        c.inhibit();
+        assert(c.state() == State::Fault && c.status().reports_charging());
+      }
+    }
+  }
+}
+
 static void deadlines() {
+  for (uint32_t pause : {249u, 250u, 501u}) {
+    SlowBus f;
+    f.ms = 0xfffffff0;
+    f.enable_delay = pause;
+    TimedCharge c(f);
+    assert(c.begin(true));
+    bool ok = pause < rev_d::kMaxSampleMs;
+    assert(c.request(sample(f)) == ok);
+    assert(f.gate == ok && f.consumed == 1);
+    if (!ok)
+      assert(c.state() == State::Fault && f.cut_at == f.now() && f.reg[4] == 0xa0);
+  }
+  {
+    // A preemption after the final read must not renew the service deadline.
+    struct DelayedReturn : SlowBus {
+      unsigned clocks = 0;
+      uint32_t now() {
+        if (gate && live_reads == 12 && ++clocks == 2)
+          ms += rev_d::kMaxSampleMs;
+        return ms;
+      }
+    } f;
+    rev_d::Charger<DelayedReturn> c(f);
+    assert(c.begin(true) && c.request(sample(f)));
+    f.reg[0] = 0x21;
+    auto s = sample(f);
+    assert(!c.poll(s) && !f.gate && c.state() == State::Fault);
+    assert(f.cut_at - s.at_ms == rev_d::kMaxSampleMs);
+  }
   for (uint32_t age : {249u, 250u}) {
     SlowBus f;
     TimedCharge c(f);
@@ -148,6 +211,7 @@ static void deadlines() {
 
 int main() {
   known_stop();
+  verify_inhibit();
   deadlines();
   std::puts("Immediate voltage, status and timer cutoffs passed with slow and stalled I2C.");
 }

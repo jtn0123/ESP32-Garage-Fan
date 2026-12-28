@@ -11,6 +11,50 @@ import stack
 from verify_fit import read, require
 
 
+def check_surface(name, source, target):
+    """Check every vertex, edge midpoint and face centre against the other surface."""
+    import vtk
+    from vtk.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray
+
+    points = vtk.vtkPoints()
+    points.SetData(numpy_to_vtk(np.asarray(target.vertices), deep=True))
+    cells = vtk.vtkCellArray()
+    cells.SetData(
+        3, numpy_to_vtkIdTypeArray(np.asarray(target.faces, dtype=np.int64).ravel(), deep=True)
+    )
+    data = vtk.vtkPolyData()
+    data.SetPoints(points)
+    data.SetPolys(cells)
+    locator = vtk.vtkStaticCellLocator()
+    locator.SetDataSet(data)
+    locator.BuildLocator()
+
+    closest = [0.0] * 3
+    index, sub, squared = vtk.mutable(0), vtk.mutable(0), vtk.mutable(0.0)
+    mids = source.vertices[source.edges_unique].mean(axis=1)
+    for sample in np.vstack((source.vertices, mids, source.triangles_center)):
+        locator.FindClosestPoint(sample, closest, index, sub, squared)
+        if int(index) < 0 or not 0 <= float(squared) <= 0.02**2:
+            raise ValueError(f"{name}: STL and STEP surfaces differ at {sample} mm")
+
+
+def check_print_shape(name, mesh, step):
+    """Volume and outside dimensions alone miss mirrored or relocated cutouts."""
+    import trimesh
+
+    # Join the coloured lettering to its body before comparing the exterior.
+    # The only intended change in coordinates is a vertical move to the bed.
+    solid, *others = step.Solids()
+    if others:
+        solid = solid.fuse(*others).clean()
+    seated = solid.translate((0, 0, -solid.BoundingBox().zmin))
+    vertices, faces = seated.tessellate(0.02, 0.1)
+    reference = trimesh.Trimesh([v.toTuple() for v in vertices], faces)
+    require(reference.is_volume, f"{name}: invalid STEP tessellation")
+    check_surface(name, mesh, reference)
+    check_surface(name, reference, mesh)
+
+
 def walls(path, mesh):
     """Seeded ray sampling catches thin ribs in the PA12 prints.
 
@@ -78,6 +122,7 @@ def prints(folder):
             np.allclose(m.extents, [dims.xlen, dims.ylen, dims.zlen], rtol=0, atol=0.02),
             f"{name}: size mismatch",
         )
+        check_print_shape(name, m, step)
         if name not in ("case_faceplate", "fan_cable_tag"):
             walls(path, m)
         print(

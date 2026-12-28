@@ -346,6 +346,10 @@ low within one second.
    Reject an active fault, a failed transaction or inconsistent state. A
    report of constant-current or constant-voltage charging while /CE is
    high is a fault, including after CHG_DIS is cleared in step 5.
+   On the empty fixture require good input power and no active input
+   limit or thermal regulation. Reject thermal, overvoltage, overcurrent
+   and safety timer flags. Preserve any earlier input limiting during
+   the ramp in the log. Physically verify the empty connectors.
 3. Keep /CE high. Stage the following bytes and read every setting back.
    Reject mismatches. Never automatically rewrite a lost limit while
    charging.
@@ -370,7 +374,8 @@ low within one second.
    the independent authorization once, then check again before enabling.
    A reset must not restore a spent permit.
 5. Only then write **0x04 ← 0x20**, which clears CHG_DIS. Verify settings,
-   status and sample freshness again. Set GPIO16 high **last**. Check
+   status and sample freshness again. Set GPIO16 high **last**. Cut
+   it immediately if the sample expired during that operation. Check
    early enough to complete each poll in less than 500 ms since the last
    completed one. While GPIO16 is high the adapter must bound every read,
    including retries, by the time left to the earliest of sample expiry,
@@ -381,7 +386,10 @@ low within one second.
 6. On loss of any prerequisite, time limit, bus error, readback mismatch,
    source loss or fault, drive GPIO16 low immediately, then attempt
    0x04 ← 0xA0. Read it and the remaining settings back even on a normal
-   stop. Latch a fault on any failed inhibit or mismatch. At 4.00 V
+   stop. Before recording a manual stop, completion or voltage cutoff,
+   take a fresh status snapshot with the gate low. Latch a fault on
+   any failed inhibit, mismatch or continued charging indication.
+   Preserve the first fault snapshot on subsequent stops. At 4.00 V
    drive GPIO16 low **before any further bus access**, then check for
    remaining charger faults with the gate off. Above 4.05 V latch a
    fault. During normal polling cut the gate on the first fault or on

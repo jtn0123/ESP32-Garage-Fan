@@ -21,7 +21,8 @@ enum class PowerStatus {
   Pending = 4,
   Overflow = 5,
   Range = 6,
-  Fixture = 7
+  Fixture = 7,
+  Adc = 8
 };
 
 struct PowerReading {
@@ -66,7 +67,11 @@ PowerReading read_power(Bus& io) {
     return {PowerStatus::Late};
   if (!io.write16(kMonitorAddress, 0, kMonitorConfig))
     return {PowerStatus::Bus};
-  io.wait_us(1300);  // 40 us wake plus two conversions of up to 586 us
+  // Don't add a conversion delay if even the earliest read would be late.
+  constexpr uint32_t settle = 1300;  // 40 us wake plus two conversions of up to 586 us
+  if (io.now_us() - start >= kMonitorDeadlineUs - settle)
+    return {PowerStatus::Late};
+  io.wait_us(settle);
   if (late())
     return {PowerStatus::Late};
   if (!io.read16(kMonitorAddress, 2, bus) || late() || !io.read16(kMonitorAddress, 1, shunt) ||

@@ -55,6 +55,7 @@ the J1 fixture. Leave J2, J3, J6 and J7 empty. Keep the actual fan off
 the fixture. Retain the unedited captures locally.
 
 - [ ] Check separate R38 pickups, polarity and solder joints. Record the four-wire resistance, zero-current offset, instruments, uncertainty and temperature.
+- [ ] Verify a failed ADC read leaves blank data with code 8. Save a separate independent capture for validation. Retain the original boot status, timestamps and all failed rows in each file.
 - [ ] Confirm U15 at 0x40 and U9 at 0x6A. Verify charger inhibit, disarmed latch and inactive output. Capture UART boot flags. Check logger timing, error rows and missing samples.
 - [ ] Record simultaneous scope peaks before boot and through a reconnect. Independently verify current and both R38 voltages at steady loads, plus calibrated TP3. Compare the filtered GPIO1 reading with U15 on steady loads. Account for the raw input branches. Document clipping and any power cycling.
 - [ ] Keep one source and cable fixed for each fit. Check residuals, simulated current coverage, minimum J1, TP4 and TP3 against a second run. Retain the full uncertainty sweep if the fit fails or requires extrapolation.
@@ -102,6 +103,7 @@ been qualified.
 - [ ] Record TP14, IN, TP13, TP11 and simulator current on startup, inhibit, open U9 input, power transfer, loss of 3V3 and shutdown. Confirm there is no uncontrolled charge current.
 - [ ] Record both probe curves, cold and hot trips, disconnection faults and polarity. Verify current limit, voltage cutoff, timer, watchdog, stalled bus, lost settings and single-use permission through reset.
 - [ ] Capture GPIO16, TP14, I²C and actual simulator current together. At 4.00 V verify that GPIO16 falls before the next transfer. Force a stall at each read, verify the remaining timeout and test independent watchdog inhibition with the processor stopped.
+- [ ] Record the status after a manual stop, voltage cutoff and charger completion. Check that a continued charging indication or failed readback latches a fault. Confirm zero charging current independently.
 
 **Open issues, trace locations and retest results**
 

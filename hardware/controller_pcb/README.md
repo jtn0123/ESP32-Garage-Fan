@@ -436,15 +436,20 @@ checks only decode generated PNG files. From this directory run
   against maximum-size component, plug and fastener gauges. Board and
   case STEP files share the top-left PCB datum with **Y negative** towards
   the cable end and Z zero at the top component seat. Print meshes use a
-  local bed datum.
+  local bed datum. After that vertical shift, the checker compares each STL
+  with the corresponding STEP surface in both directions. Vertices, edge
+  midpoints and triangle centres must match within 0.02 mm. This is a
+  digital export check. It does not predict printer accuracy.
   Treat the models as mechanical envelopes. They omit details such as
   individual switch springs, flexible wires and solder fillets.
 - With ngspice installed, run `uv run --no-project --python 3.12 --with-requirements tools/requirements.txt python tests/power.py`.
-  It saves measurements and worst-case circuits under `build/power`.
+  It cross-checks the cable fit against simulated measurements and saves
+  transient results and worst-case circuits under `build/power`.
   Run `python3 tests/release_failures.py` in the CAD environment to replay
   the saved route in a private copy and require an exact board match.
   The same test injects incorrect assembly rows, missing and shifted
   stencil and mask openings, extra rear paste, bad ERC/DRC results,
   missing models, a rotated U14, a wrong Gerber revision, a stale ZIP,
-  a load on a sense track, export errors and a partial publication failure.
+  a load on a sense track, mirrored and shifted prints, export errors
+  and a partial publication failure.
   These tests never flash the Feather.
