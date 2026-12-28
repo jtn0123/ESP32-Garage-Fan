@@ -1,0 +1,205 @@
+# Rev C performance studies
+
+These **simulation results** guide the first measurements. The order
+stays on hold pending [physical qualification](../README.md#before-ordering).
+Use the [bench record](../bench_record.md). Leave J6 and J7 empty. These
+scripts do not operate a fan, flash an MCU or enable a charger.
+
+## Display headers
+
+The nominal model passes, but the full tolerance range need not. The
+[Samtec HMTSW drawing, revision AT](https://suddendocs.samtec.com/prints/hmtsw-xxx-xx-xxx-x-xxxx-xx-xx-mkt.pdf)
+specifies ±0.008 inch on exposed post C. With the reference 2.54 mm body
+held fixed, the specified 0.460 inch post puts tips at 14.021–14.427 mm.
+At opposite spacer extremes that can leave **2.721 mm insertion** into a
+shallow socket or **0.473 mm clearance** to the Wing. The body dimension
+is a reference, so measure seated height directly.
+
+Use all 28 pins. For the measured PCB separation G, socket projection D
+and seated tip height H, apply the [design margins](../tools/stack.py)
+to the extreme measurements, including measurement uncertainty.
+
+- Shortest H ≥ largest G − smallest D + 2.80 mm.
+- Tallest H ≤ smallest G − 0.60 mm.
+
+Over the full 14.9–15.1 and 3.8–4.5 mm ranges this means **14.10–14.30 mm**.
+Match parts or seek a tighter assembled height from the supplier. Only trim
+the solder tails. Confirm alignment, no bow, free fit and actual contact
+on the purchased display. Housing depth alone cannot establish spring wipe.
+
+## Power and scheduling
+
+The [existing Feather browned out on the fan supply alone](../../../docs/HARDWARE.md#the-link-is-not-usb).
+A modeled J1 voltage already assumes the cable can deliver it under load.
+Check this first. For example, 176 mA through U2 plus the assumed 6 mA
+branch load leaves a drop budget of only 0.25 V from a 5.00 V source
+to the 4.75 V minimum. That is about 1.37 Ω for the entire source and
+cable if the loss is resistive. It excludes inrush and current foldback.
+
+Test the first 3V3 rise separately from steady operation. Inhibit outputs
+and perform the first charger write immediately as specified in the
+[commissioning sequence](../../../docs/PCB_DESIGN_BRIEF.md#run-and-recovery-rules).
+Only defer discretionary loads. Never let a wait, refresh or write block OFF.
+
+For a trial, let the reservoir charge under light load. Then separate radio
+transmit and display or storage bursts. Check whether radio power saving
+actually provides a quiet interval without unacceptable command latency.
+Keep the deployed Feather configuration separate from this S3 experiment.
+
+### Repeated bursts
+
+Each row runs the same 324 combinations for up to 120 s. A *clear* case
+stays inside both input boundaries below. Counts describe this grid only.
+The test starts either at nominal U4 turn-on or after TP3 remains at least
+4.20 V for 100 ms under an assumed 60 mA load. This is a trial start
+condition. TP3 can fall below 4.20 V during normal modeled operation.
+
+| Start | 3V3 loads during each 100 ms, in mA × ms | Mean mA | Clear |
+| --- | --- | ---: | ---: |
+| U4 enable | 450 × 10, 110 × 90 | 144 | 0 |
+| U4 enable | 370 × 10, 190 × 10, 110 × 80 | 144 | 0 |
+| Charged | 450 × 10, 110 × 90 | 144 | 108 |
+| Charged | 370 × 10, 190 × 10, 110 × 80 | 144 | 213 |
+| Charged | 450 × 10, 110 × 30, 60 × 60 | 114 | 162 |
+| Charged | 370 × 10, 190 × 10, 110 × 20, 60 × 60 | 114 | **324** |
+| Charged | 370 × 10, 190 × 10, 110 × 20, 80 × 60 | 126 | 270 |
+| Charged | 370 × 20, 190 × 10, 110 × 20, 60 × 50 | 145 | 186 |
+
+The [ESP32-S3-MINI-1 data sheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-mini-1_mini-1u_datasheet_en.pdf#page=28)
+gives 355 mA transmit and 95 mA receive peaks for the modes used as anchors.
+Adding 15 mA for the rest of the board, 80 mA for extra work, the quiet
+currents and **all durations** are hypotheses. Replace them with measured
+total 3V3 demand, including real retransmits, sensors, display and storage.
+
+The separated 114 mA case reached a minimum TP3 of 3.890 V and a maximum
+U9 demand of 410 mA. In the stressed 4.75 V case, extending transmit to
+20 ms reached a boundary after 3.11 s. Raising quiet current to 80 mA
+reached one after 13.31 s. With the small bypass capacitors in ngspice,
+that pulse just cleared the voltage threshold and the next crossed at
+13.41 s. Another 144 mA case took 47 s. Log long enough to see drift.
+A stable two-minute result cannot certify thermal equilibrium.
+
+### Model boundaries
+
+- Loaded J1 at 4.75, 5.00 or 5.25 V, R38 at 1.01 Ω, 6 mA local draw,
+  fixed D1 loss of 0.25, 0.35 or 0.45 V. Use the
+  [TPS2553](https://www.ti.com/lit/ds/symlink/tps2553.pdf) limits of
+  127.69, 149.94 or 175.99 mA with R2 tolerance. Higher loss can prevent
+  qualification entirely. Check the real cable and diode over temperature.
+- C20 and C21 together give 0.45, 0.50 or 0.65 F, series ESR 0.44 or
+  0.80 Ω, with 1 mA assumed leakage and bias. The screen combines the cans.
+  Measure each can separately for balance, voltage, ESR and leakage.
+- Two bundles use U2 resistance 0.15/0.10 Ω, U9 resistance 0.47/0.33 Ω,
+  SYS ceiling 4.41/4.50 V, U9 input limit 445/475 mA, and assumed
+  [TPS63020](https://www.ti.com/lit/ds/symlink/tps63020.pdf) efficiency
+  80/90% feeding 3.278 V. The [BQ25186](https://www.ti.com/lit/ds/symlink/bq25186.pdf#page=6)
+  limit figures are specified at 5 V. Applying them throughout is an
+  approximation. With the BAT node discharged, use the tracking VINDPM
+  floor of 3.60 V plus 3% as a conservative TP3 boundary (3.708 V).
+  A charged BAT capacitor can raise the tracking threshold. Stop on
+  either boundary. No assertion about reset or actual current clipping follows.
+- The large sweep solves the constant-power load and source limit at
+  each 10 ms step, with a predictor and corrector for capacitor charge.
+  The ngspice comparison uses 1 ms integration in Python and ≤250 µs
+  steps in separate circuit decks. Both share the same assumptions and
+  starting voltages. Only the second circuit variant includes the local
+  input and SYS bypass network. Neither simulates switching or firmware.
+
+### First rise and loss of power
+
+The burst screen assumes the board already started correctly. Calculate
+that separately. With the [TLV3011B limits](https://www.ti.com/lit/ds/symlink/tlv3011b.pdf#page=8),
+±1% resistors, the full 9 mV offset and 8 mV hysteresis allowance in
+each direction and C8, the stressed source model enables around
+**3.68–4.00 V**. The low end already crosses the conservative boundary.
+At nominal turn-on, charging the fitted 76.6 µF bank alone on a hypothetical
+1 ms linear rise also crosses it. At 2 ms the modeled minimum is 3.731 V.
+These ramps are load requests. The real converter controls its own start.
+Check TP3, TP13, TP10 and TP2 together before changing R6 or adding loads.
+
+R19/R20 and C16 give about 5 ms of filtering. With nominal capacitance
+and 10 pF assumed at U13, opening the source for 200 µs gives 4.16 V at
+J1 while the ADC divider still implies 4.98 V. The passive fixture model
+assumes D1 isolates the reservoir, no external load, and 3V3 remains up.
+It sweeps source removal and voltage dips, component values and 2–30 pF
+stray capacitance. It does not model comparator propagation or latch timing.
+Verify with an independent trigger. While disarmed, TP9 is already high.
+
+## Service USB
+
+The [Espressif USB target](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/pcb-layout-design.html)
+is 90 Ω differential ±10%. Ask the shop for a controlled-impedance
+calculation with the actual etch and finished copper. Do not approve a
+generic four-layer stack. The checked-in layout has 0.20 mm traces and
+a 0.25 mm nominal gap. Three Gerber sections verify the parallel run, nearby
+copper and continuous In1 ground.
+
+| [JLC04161H stack](https://jlcpcb.com/impedance) | Dielectric to In1 | Estimated Ω at 0.20 mm |
+| --- | ---: | ---: |
+| 7628 | 0.2104 mm | 106.3 |
+| 3313 | 0.0994 mm | 81.7 |
+| 1080 | 0.0764 mm | 72.2 |
+| 1080A | 0.1604 mm | 102.2 |
+
+A **trial** 0.17 mm trace on 3313 with 0.28 mm gap gives 89.6 Ω in the
+same model. Temporary copies at 0.17 and 0.18 mm passed refill and
+KiCad DRC. No order file was changed. Resolve width with the supplier,
+then regenerate and recheck the full route if required.
+
+The 2D quasi-static solve uses opposite voltages, rectangular 35 µm copper,
+0.25 mm clearance to ideal side grounds and JLCPCB's dielectric and mask
+parameters. It repeats in vacuum to compute differential impedance from
+the two capacitances. It checks an exact isolated strip pair and repeats
+on a finer mesh. It cannot predict etched taper, pads, connectors, ESD,
+loss or full-link signaling. Check transfers in both orientations.
+
+## Steel mount
+
+The deeper back moves the wall farther from the antenna. It does not
+consistently improve the simulated pattern. Test off steel, on steel and
+with the **empty** deep back at the same range and channel. Rotate each
+unit. Measure packet loss, command latency, throughput and reconnects
+during refresh and fan startup. Check retention and cable pull too.
+
+The 3D [Meep near-to-far calculation](https://meep.readthedocs.io/en/latest/Python_Tutorials/Near_to_Far_Field_Spectra/)
+uses the STEP envelopes, ideal conducting obstacles, a simplified dielectric
+strip and a perfect infinite wall represented by image currents. Horizontal
+X and Y dipoles probe the antenna envelope at 8.52 or 23.02 mm centre
+height. Sample the wall normal and four rings of 24 directions on channels
+1, 6 and 11. These are discrete directions with unequal solid angles.
+Compare the deep and standard backs at equal total radiated power and
+separately at equal drive current. Both signs occur. The detailed pattern
+changes with grid and source position. The real antenna feed, matching,
+plastic, cables, steel loss and room reflections are absent. Do not read
+these results as RSSI, range or a choice of production enclosure.
+
+## Reproduce
+
+Run from `hardware/controller_pcb`. Standard-library tests run with
+`./tests/run.sh`. Additional simulations are optional and write to `build/`.
+
+```sh
+python3 studies/header_fit.py
+# Example only. Substitute measured bounds, including instrument error.
+python3 studies/header_fit.py --tips 14.12 14.28 --gap 14.9 15.1 --depth 3.8 4.5
+python3 studies/reservoir.py
+# With ngspice on PATH
+python3 studies/startup.py
+python3 studies/interruption.py
+python3 studies/load_spice.py
+# With the CAD dependencies and SciPy
+uv run --no-project --python 3.12 --with-requirements tools/requirements.txt --with scipy python studies/usb.py
+uv run --no-project --python 3.12 --with-requirements tools/requirements.txt python studies/radio_geometry.py
+```
+
+Use a separate [Meep environment](https://meep.readthedocs.io/en/latest/Installation/)
+for the compute-intensive field runs. These commands use the serial
+conda-forge build of PyMeep 1.36.0 and Python 3.12. The first command
+below runs a coarse control and assembly set. Repeat at higher resolution,
+with `--shift -4`, `--shift 4`, `--post 320` or `--pml 60` to test sensitivity.
+
+```sh
+python studies/radio.py --resolution 4 --output build/grid4.csv
+python studies/radio.py --resolution 6 --output build/grid6.csv
+python studies/radio_report.py build/grid4.csv build/grid6.csv > build/patterns.csv
+```

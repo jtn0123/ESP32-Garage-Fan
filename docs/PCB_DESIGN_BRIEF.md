@@ -207,6 +207,10 @@ Use SHT41 for room temperature. Heat inside the case biases U6.
   missed service deadline or interrupted fan rail drops arm first, clears
   the speed and requires a new qualification. Reject retained network
   requests after restart. Never let e-paper or storage work delay OFF.
+  The oldest reading must be younger than 250 ms and service must finish
+  less than 500 ms after the previous accepted poll. Include GPIO waits
+  and feedback in both deadlines. Bound every driver call and test an
+  independent watchdog. A stalled driver can prevent a software reset.
 - Before arming require TP9 high and the output off. Raise GPIO7, wait
   50 µs, recheck, pulse GPIO6 high once for 10 µs, return it low and wait
   another 50 µs. Require TP9 to have fallen and TP5 to remain low at zero
@@ -220,6 +224,10 @@ Use SHT41 for room temperature. Heat inside the case biases U6.
   after a detected loss until a fresh arm sequence. Reject any repeated
   command on power return. No comparator responds to arbitrarily short
   dips. Establish the minimum captured outage on the assembled circuit.
+  The fixture's `power_interrupted()` requires an independently latched
+  J1 event. While disarmed TP9 is already high. The R19/R20/C16 ADC
+  filter has a nominal 5 ms time constant and can miss a much shorter
+  interruption. Neither signal proves uninterrupted power during qualification.
 - Calibrate ADC gain, reference and loading. Check settled readings against
   the pads across temperature. A charged C24 can imitate a battery. A
   charged reservoir can imitate an external source. Require separate
@@ -228,7 +236,11 @@ Use SHT41 for room temperature. Heat inside the case biases U6.
   evaluation near 4.2 V, at reduced CPU speed with radio power saving.
   Measure actual available power. Pause writes and updates if power falls
   outside the proven window. Avoid simultaneous flash, SD and display
-  peaks. Prove recovery from power loss in each operation.
+  peaks. Prove recovery from power loss in each operation. Use the
+  [battery-free load studies](../hardware/controller_pcb/studies/README.md)
+  to choose test waveforms. Check U4 turn-on and the first rise of 3V3
+  separately. Never defer the initial charger inhibit or first U9 write
+  while waiting for a radio power budget.
 - Use the FAN light for commanded state and faults. No tachometer confirms
   rotation. Use the AIR light for the existing air-quality bands and leave
   it dark while warming up or missing. Confirm dimming, immediate button

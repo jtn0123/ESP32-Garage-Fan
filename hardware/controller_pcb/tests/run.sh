@@ -27,6 +27,7 @@ for target in ESP32S2 ESP32S3 ESP32 UNKNOWN; do
     fi
 done
 python3 tests/board_contract.py
+python3 tests/performance.py
 if [ "${1:-}" != "--logic-only" ]; then
     python3 tests/reports.py
 fi

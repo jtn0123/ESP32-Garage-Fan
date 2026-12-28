@@ -12,6 +12,8 @@ flashing. Mark the loose fan plug with the printed warning tag.
 [Print the two-page fit sheet](fab/fit_check.pdf) · [Circuit and firmware brief](../../docs/PCB_DESIGN_BRIEF.md) · [Schematic](fab/schematic.pdf) · [Front assembly](fab/assembly_top.pdf) · [Back assembly](fab/assembly_bottom.pdf)
 
 Use a fresh [bench record](bench_record.md) for measurements on each unit.
+The [simulation notes](studies/README.md) explain which loads and dimensions
+to check first. All results there are predictions for the fixture.
 
 ![Rev C case, display, controls, cable tongues and warning](case/case_closed.png)
 
@@ -32,8 +34,14 @@ Use a fresh [bench record](bench_record.md) for measurements on each unit.
    housing is 3.024–3.724 mm. The tips stop 0.776 mm below the display PCB.
    Check contact engagement, no bottoming, no bow, clearance at the card
    socket and free card removal. Check all contacts that carry signals.
-   The model leaves at least 1.30 mm vertically between the maximum can and
-   socket limit. Reject a loose or stressed fit. Measure the glass **with
+   These are nominal dimensions. The [Samtec drawing](https://suddendocs.samtec.com/prints/hmtsw-xxx-xx-xxx-x-xxxx-xx-xx-mkt.pdf)
+   allows ±0.008 inch on the exposed post. Check all 28 **seated tip
+   heights**. Over the full spacer and socket ranges the common window
+   is **14.10–14.30 mm**, including measurement uncertainty. Use the
+   [matched-part check](studies/README.md#display-headers) for a measured set.
+   The maximum can including lift clears the deepest socket by 1.30 mm
+   nominally and 1.20 mm with a 14.9 mm spacer. Reject a loose or stressed
+   fit. Measure the glass **with
    adhesive**, up to 2.1 mm above the display PCB. If anything differs,
    change [the stack](tools/stack.py), regenerate all models and repeat.
 3. **Qualify the source.** Verify the fan cable ends in the expected USB-A
@@ -61,7 +69,11 @@ Use these three files from the **same** build after the checks above.
 Use 1.6 mm FR-4 and ENIG. Keep the stack order F.Cu / continuous In1 GND /
 In2 3V3 / B.Cu. Give the factory the 0.20 mm traces and 0.25 mm nominal
 pair gap and confirm the actual USB differential impedance with their stack.
-The layout measurements alone do not certify 90 Ω. Preserve the antenna
+Request a **90 Ω differential proof** for both USB orientations. The
+[straight-section calculation](studies/README.md#service-usb) flags the
+7628 stack and leaves little margin on 3313. If width or spacing needs
+to change, update the layout source and checks and regenerate the order
+package before approval. Preserve the antenna
 keepout and soldermask webs. No drill intersects a top paste opening. Review
 the stencil, exposed pads and wetting under U2, U3, U9 and the fine-pitch U10.
 Ask for inspection of hidden joints. Confirm the J1 pins, shield holes,
@@ -297,7 +309,9 @@ and probes. This moves the steel to **23.00 mm**. The nearest disc moves
 from 15.56 to 24.02 mm. Recheck cable pull and retention at the extra depth.
 
 [Espressif recommends 15 mm of clearance around the antenna](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/pcb-layout-design.html).
-Neither assembly achieves this in every direction. The Wing PCB is about
+The [simulated antenna patterns](studies/README.md#steel-mount) change
+with orientation. A deeper back gives no dependable link advantage in that model.
+Neither assembly meets the clearance guidance in every direction. The Wing PCB is about
 14.27 mm away and the controller substrate continues under the antenna.
 Compare range, throughput and reconnects off steel and on the actual wall
 with the display and fan active. If unreliable, change the installation or
