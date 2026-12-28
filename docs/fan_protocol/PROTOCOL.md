@@ -3,7 +3,7 @@
 > **Analyzer capture only.** The table and rehearsal below describe the stock
 > wall controller. On the deployed Feather, solid HIGH ran the fan at full speed.
 > The verified off command is solid LOW. See [the live polarity test](../HARDWARE.md#the-polarity-gotcha-read-before-changing-the-duty-table).
-> Never connect the rehearsal to a fan. Qualify Rev C independently on a fixture.
+> Never connect the rehearsal to a fan. Qualify Rev D independently on a fixture.
 
 Decoded 2026-08-04 by sniffing the wall controller's "fan 2" USB-A port with a
 24 MHz fx2lafw logic analyzer (captures in `captures/`, tooling in `analyze.py`).

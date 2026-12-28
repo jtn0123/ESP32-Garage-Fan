@@ -1,7 +1,7 @@
 #pragma once
 
 // Host fault injection for the unpowered commissioning specification.
-#include "../commissioning/rev_c.h"
+#include "../commissioning/rev_d.h"
 
 #include <array>
 #include <cassert>
@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
-using rev_c::Sample;
-using rev_c::State;
+using rev_d::Sample;
+using rev_d::State;
 
 struct Fixture {
   std::array<uint8_t, 13> reg{};
@@ -116,7 +116,7 @@ struct Fixture {
     granted = true;
   }
 };
-using Charge = rev_c::Charger<Fixture>;
+using Charge = rev_d::Charger<Fixture>;
 
 static Sample sample(const Fixture& f) {
   Sample s;

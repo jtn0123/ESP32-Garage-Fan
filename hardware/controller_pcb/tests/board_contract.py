@@ -27,7 +27,7 @@ value = {k: p["value"] for k, p in parts.items()}
 
 def wiring():
     require(len(parts) == len(design.PARTS), "Duplicate reference")
-    header = (ROOT / "commissioning/rev_c.h").read_text()
+    header = (ROOT / "commissioning/rev_d.h").read_text()
     for const, net in (
         ("Sda", "SDA"),
         ("Scl", "SCL"),
@@ -226,14 +226,46 @@ def wiring():
             pins[ref] == {"1": plus, "2": minus} and value[ref] == "1F 3.0V",
             f"{ref} polarity",
         )
+    require(
+        design.REV == "D"
+        and pins["R38"] == {"1": "FAN_IN", "2": "FAN_VBUS"}
+        and pins["R53"] == {"1": "FAN_IN", "2": "J1_PLUS"}
+        and pins["R54"] == {"1": "FAN_VBUS", "2": "J1_MINUS"}
+        and pins["C33"] == {"1": "+3V3", "2": "GND"}
+        and value["C33"] == "100n"
+        and all(value[r] == "10" and parts[r]["lcsc"] == "C25077" for r in ("R53", "R54"))
+        and all(
+            {ref for ref, nets in pins.items() if net in nets.values()} == {tap, "U15"}
+            for net, tap in (("J1_PLUS", "R53"), ("J1_MINUS", "R54"))
+        ),
+        "J1 shunt direction, bypass or sense-only resistors",
+    )
+    require(
+        value["U15"] == "INA219BIDCNR"
+        and parts["U15"]["fp"] == "fanctl:SOT-23-8_TI_DCN"
+        and parts["U15"]["lcsc"] == "C962069"
+        and gen_fab.JLC_FIX["C962069"] == (180, 0, 0)
+        and pins["U15"]
+        == {
+            "1": "J1_PLUS",
+            "2": "J1_MINUS",
+            "3": "GND",
+            "4": "+3V3",
+            "5": "SCL",
+            "6": "SDA",
+            "7": "GND",
+            "8": "GND",
+        },
+        "INA219B DCN pinout, assembly or address 0x40",
+    )
     yes, no = gen_fab.fitted()
     require(
-        len(yes) == 113
-        and len({p["lcsc"] for p in yes}) == 46
+        len(yes) == 117
+        and len({p["lcsc"] for p in yes}) == 48
         and {p["ref"] for p in no} == {"C20", "C21", "J4", "J5", "J6", "J7"},
         "BOM partition",
     )
-    print("Rev C pins, S2 guard, fan, USB, /CE, polarity and population checks passed.")
+    print("Rev D pins, S2 guard, fan, USB, /CE, polarity and population checks passed.")
 
 
 def limits():

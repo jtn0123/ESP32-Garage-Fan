@@ -196,7 +196,7 @@ static void charger_faults() {
     Charge c(f);
     assert(c.begin(true) && c.request(sample(f)));
     f.reg[0] = 0x41;
-    for (uint32_t t = 400; t < rev_c::kMaxChargeMs; t += 400) {
+    for (uint32_t t = 400; t < rev_d::kMaxChargeMs; t += 400) {
       f.ms += 400;
       assert(c.poll(sample(f)));
     }
@@ -218,7 +218,7 @@ static void fan_faults() {
   for (int i = 0; i < 12; i++) {
     Fixture f;
     f.ms = 0xffffff00;
-    rev_c::Fan<Fixture> fan(f);
+    rev_d::Fan<Fixture> fan(f);
     fan.reset();
     auto step = [&](bool pressed, bool requested = true) {
       f.ms += 250;
@@ -286,7 +286,7 @@ static void fan_faults() {
 static void latch_faults() {
   for (int scenario = 0; scenario < 7; ++scenario) {
     Fixture f;
-    rev_c::Fan<Fixture> fan(f);
+    rev_d::Fan<Fixture> fan(f);
     fan.reset();
     auto step = [&](bool press) {
       f.ms += 200;

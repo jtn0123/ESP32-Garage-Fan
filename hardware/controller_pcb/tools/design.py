@@ -767,10 +767,44 @@ for i, net in enumerate(
 for i in range(1, 7):
     part(f"H{i}", "Mechanical:MountingHole", "M2.5", HOLE, "", {}, "mech")
 
+# Read both ends of the existing 1 ohm damping resistor. These two 10 ohm
+# parts protect only the sense inputs (TI SBOS448G section 8.4). No extra
+# series loss in the fan feed and no connection to the gate or its divider.
+part(
+    "U15",
+    "Sensor_Energy:INA219BxDCN",
+    "INA219BIDCNR",
+    "fanctl:SOT-23-8_TI_DCN",
+    "C962069",
+    {
+        "1": "J1_PLUS",
+        "2": "J1_MINUS",
+        "3": "GND",
+        "4": "+3V3",
+        "5": "SCL",
+        "6": "SDA",
+        "7": "GND",
+        "8": "GND",
+    },
+    "monitor",
+    at=(22.86, 15.24),
+)
+for ref, tap, sense in (("R53", "FAN_IN", "J1_PLUS"), ("R54", "FAN_VBUS", "J1_MINUS")):
+    part(
+        ref,
+        "Device:R",
+        "10",
+        "Resistor_SMD:R_0402_1005Metric",
+        "C25077",
+        {"1": tap, "2": sense},
+        "monitor",
+    )
+C("C33", "100n", "+3V3", "GND", "monitor")
+
 # Nets that need an explicit "this is a supply" marker for the rule check.
 POWER_FLAGS = ("GND", "+3V3", "FAN_IN", "FAN_VBUS", "USBC_VBUS", "V_RES", "V_SYS")
 
-REV = "C"
+REV = "D"
 # Bare copper or holes: nothing to buy or place.
 NOT_IN_BOM = ("TP", "H", "#")
 
@@ -816,6 +850,12 @@ GROUPS = {
     "ui": ((20, 232), "BUTTONS", 6, (5.08, 7.62)),
     "test": ((280, 225), "TEST PADS", 7, (5.08, 5.08)),
     "mech": ((20, 280), "MOUNTING HOLES", 6, (5.08, 5.08)),
+    "monitor": (
+        (442, 278),
+        "J1 POWER  -  Kelvin taps at R38, I2C 0x40",
+        3,
+        (55.88, 15.24),
+    ),
 }
 FLOW_PITCH = {"test": 17.78, "mech": 12.7}
 FLAGS_AT = (279.4, 285.75)

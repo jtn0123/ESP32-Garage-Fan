@@ -88,6 +88,11 @@ jobs:
           fi
           echo "No warnings in firmware/arduino/src"
 
+      # Keep the inhibited S3 diagnostic separate from both S2 release images.
+      - name: Compile the battery-free Rev D power logger
+        working-directory: hardware/controller_pcb/commissioning/power_logger
+        run: pio run -e rev_d_power_logger
+
       - name: Upload build artifacts
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -246,7 +251,7 @@ jobs:
       - name: Run native test envs
         run: bash scripts/test-native.sh
 
-      - name: Check Rev C interlocks and hardware release inputs
+      - name: Check Rev D interlocks and hardware release inputs
         run: hardware/controller_pcb/tests/run.sh
 
   # The host-side log reader. Not on the device and not in the console, so it

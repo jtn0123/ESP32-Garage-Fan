@@ -30,7 +30,7 @@ struct SlowBus : Fixture {
   }
 };
 
-using TimedCharge = rev_c::Charger<SlowBus>;
+using TimedCharge = rev_d::Charger<SlowBus>;
 
 static void enable(TimedCharge& c, SlowBus& f) {
   assert(c.begin(true) && c.request(sample(f)));
@@ -101,7 +101,7 @@ static void deadlines() {
     auto s = sample(f);
     f.delay = delay;
     if (!delay)
-      f.ms += rev_c::kMaxSampleMs;
+      f.ms += rev_d::kMaxSampleMs;
     assert(!c.request(s) && c.state() == State::Fault);
     assert(!f.gate && !f.consumed && f.granted);
   }
@@ -115,8 +115,8 @@ static void deadlines() {
     f.delay = 15;
     auto s = sample(f);
     assert(!c.poll(s) && !f.gate && c.state() == State::Fault);
-    assert(f.live_reads == i && f.cut_at - s.at_ms == rev_c::kMaxSampleMs);
-    for (unsigned j = 0; j < i; ++j) assert(f.budgets[j] == rev_c::kMaxSampleMs - j * f.delay);
+    assert(f.live_reads == i && f.cut_at - s.at_ms == rev_d::kMaxSampleMs);
+    for (unsigned j = 0; j < i; ++j) assert(f.budgets[j] == rev_d::kMaxSampleMs - j * f.delay);
   }
   for (uint32_t gap : {495u, 500u, 501u}) {
     SlowBus f;
@@ -127,14 +127,14 @@ static void deadlines() {
     f.delay = 30;
     assert(!c.poll(sample(f)) && !f.gate && c.state() == State::Fault);
     assert(f.live_reads == unsigned(gap < 500));
-    assert(f.cut_at - start == std::max(gap, rev_c::kMaxServiceGapMs));
+    assert(f.cut_at - start == std::max(gap, rev_d::kMaxServiceGapMs));
   }
   SlowBus f;
   f.ms = 0xfffffff0;
   TimedCharge c(f);
   enable(c, f);
   auto start = f.now();
-  while (f.now() - start < rev_c::kMaxChargeMs - 400) {
+  while (f.now() - start < rev_d::kMaxChargeMs - 400) {
     f.ms += 400;
     assert(c.poll(sample(f)));
     f.budgets.clear();
@@ -143,7 +143,7 @@ static void deadlines() {
   f.delay = 20;
   assert(!c.poll(sample(f)) && c.state() == State::Fault);
   assert(!f.gate && f.budgets.size() == 1 && f.budgets[0] == 5);
-  assert(f.cut_at - start == rev_c::kMaxChargeMs);
+  assert(f.cut_at - start == rev_d::kMaxChargeMs);
 }
 
 int main() {

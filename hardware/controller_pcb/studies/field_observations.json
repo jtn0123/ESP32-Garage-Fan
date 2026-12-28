@@ -1,0 +1,21 @@
+{
+  "source": "Feather S2 five-minute wall-meter archive",
+  "rows": 39781,
+  "positive": 38268,
+  "missing": 1306,
+  "gaps": 52,
+  "longest_missing_span_s": 96004,
+  "single_zeros": 3,
+  "repeated_zero_runs": [
+    {
+      "samples": 177,
+      "span_s": 52801,
+      "requested_both_sides": true
+    },
+    {
+      "samples": 27,
+      "span_s": 7801,
+      "requested_both_sides": true
+    }
+  ]
+}

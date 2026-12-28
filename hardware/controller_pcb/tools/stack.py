@@ -1,4 +1,4 @@
-"""Rev C stack shared by the component models, both shells and fit tests.
+"""Rev D stack shared by the component models, both shells and fit tests.
 
 All Z dimensions are mm from the controller's top surface. The socket
 dimensions are qualification limits. Measure the actual FeatherWing before

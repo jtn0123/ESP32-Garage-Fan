@@ -24,7 +24,7 @@ case "$FAIL_AT:$1 $2 ${3:-}" in
     "revision:pcb export gerbers")
         "$REAL_CLI" "$@"
         plot=fab/gerbers/fan_controller-F_Cu.gtl
-        sed '/TF.ProjectId/s/,C[*]/,B*/' "$plot" > build/previous.gtl
+        sed '/TF.ProjectId/s/,D[*]/,C*/' "$plot" > build/previous.gtl
         mv build/previous.gtl "$plot"
         exit 0;;
     "rotate:pcb export pos")
@@ -119,7 +119,7 @@ def test():
             ROOT,
             root,
             ignore=shutil.ignore_patterns(
-                "build", "__pycache__", "logs", "case", "fab", "*.kicad_prl"
+                "build", ".pio", "__pycache__", "logs", "case", "fab", "*.kicad_prl"
             ),
         )
         fake = base / "Contents"

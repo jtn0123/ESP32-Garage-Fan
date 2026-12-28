@@ -79,6 +79,7 @@ class OrderFiles(unittest.TestCase):
     def test_manufacturer_land_patterns(self):
         # Independent of KiCad's footprint. Both Cenker drawings have the
         # same pitch. Only A6 specifies 1.70 mm lands. U6 uses Bosch fig. 21.
+        # U15 uses TI DCN land and stencil drawing 4211034/C (rotated).
         with (order.FAB / "cpl_jlcpcb.csv").open(newline="") as f:
             centres = {
                 row["Designator"]: tuple(
@@ -88,6 +89,7 @@ class OrderFiles(unittest.TestCase):
             }
         patterns = {
             "L1": [(x, 0, 1700, 3700) for x in (-1350, 1350)],
+            "U15": [(x, y, 450, 1100) for x in (-975, -325, 325, 975) for y in (-1300, 1300)],
             "U6": [(x, y, 350, 500) for x in (-975, -325, 325, 975) for y in (-1025, 1025)],
         }
         for ext in (".gtl", ".gts", ".gtp"):
@@ -98,6 +100,61 @@ class OrderFiles(unittest.TestCase):
                 for dx, dy, w, h in pads:
                     with self.subTest(layer=ext, part=ref, offset=(dx, dy)):
                         self.assertEqual(flashes.get((cx + dx, cy + dy)), [(w, h)])
+
+    def test_monitor_direction_and_pickups(self):
+        pads = json.loads((order.BUILD / "pads.json").read_text())
+        locations = {(ref, pin): (net, x, y) for ref, pin, net, x, y, *_ in pads}
+        with (order.FAB / "cpl_jlcpcb.csv").open(newline="") as f:
+            (chip,) = [row for row in csv.DictReader(f) if row["Designator"] == "U15"]
+        # C962069 pin 1 is at lower right in the supplier drawing. After
+        # placement it must land on the lower left, at the positive input.
+        self.assertEqual(float(chip["Rotation"]), 270)
+        cx, cy = (order.placement_mm(chip[k]) for k in ("Mid X", "Mid Y"))
+        net, x, y = locations["U15", "1"]
+        self.assertEqual(net, "/J1_PLUS")
+        self.assertAlmostEqual(x - cx, -0.975)
+        self.assertAlmostEqual(y - cy, -1.3)
+        copper = order.layer(".gtl")
+        front = list(order.sh.get_parts(copper))
+        holes = order.extract("-PTH.drl")
+        order.check_pickups(pads, front, holes)
+        for tap in ("R53", "R54"):
+            _, x, y = locations[tap, "1"]
+            # A via taking current from the sense pad is electrically
+            # connected but ruins the separate pickup.
+            extra = order.Point(x, y).buffer(0.15)
+            with self.assertRaisesRegex(ValueError, "Load connected through"):
+                order.check_pickups(pads, front, holes + [extra])
+
+    def test_usb_checks_intermediate_pads(self):
+        # The path still reaches J2 if the ESD protection pad misses the trace.
+        pads = json.loads((order.BUILD / "pads.json").read_text())
+        tracks = json.loads((order.BUILD / "tracks.json").read_text())
+        (esd,) = [p for p in pads if p[:2] == ["U7", "2"]]
+        esd[3] += 0.1
+        with self.assertRaisesRegex(ValueError, r"Unreachable USB pad U7\.2"):
+            order.usb_lengths(pads, tracks, order.layer(".g1"), "DM", "R36", "7")
+
+    def test_usb_contacts_and_return(self):
+        pads = json.loads((order.BUILD / "pads.json").read_text())
+        reference, front = order.layer(".g1"), order.layer(".gtl")
+        order.usb(pads, reference, front)
+        # Preserve both path lengths while swapping the terminal assignments.
+        # Counting two paths per side would miss the reversed polarity.
+        swapped = {"A6": "A7", "A7": "A6"}
+        for pad in pads:
+            if pad[0] == "J2" and pad[1] in swapped:
+                pad[1] = swapped[pad[1]]
+        with self.assertRaisesRegex(ValueError, "Wrong J2 contacts"):
+            order.usb(pads, reference, front)
+
+        x = order.L.OX + order.L.LEFT + 56.925
+        y = -order.L.OY - order.L.TOP - 40
+        gap = order.Point(x + 0.8, y).buffer(0.05)
+        with self.assertRaisesRegex(ValueError, "USB model ground gap"):
+            order.check_usb_ground(reference.difference(gap), front)
+        with self.assertRaisesRegex(ValueError, "USB model side pour gap"):
+            order.check_usb_ground(reference, front.difference(gap))
 
     def test_missing_or_shifted_windows(self):
         for ext, ref, pin in (".gtp", "U3", ""), (".gbs", "J6", "1"), (".gts", "J2", "B1"):

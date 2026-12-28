@@ -1,18 +1,19 @@
-# Garage fan controller • Rev C engineering brief
+# Garage fan controller • Rev D engineering brief
 
 **Unbuilt ESP32-S3 prototype.** The first board is battery-free. Leave J6
 and J7 empty. The optional battery assembly needs a separate qualification
 on a current-limited fixture. The controller and analyzer builds in this
 repository both target the Feather ESP32-S2. Neither has been qualified
-for the S3.
+for the S3. The [Rev D logger](../hardware/controller_pcb/commissioning/power_logger/README.md)
+is a separate S3 build for the battery-free test fixture.
 
 Use the [build guide](../hardware/controller_pcb/README.md) for ordering,
 the fit sheet, power-up, discharge and assembly. Use this document to
 review the circuit, write the board port and decide when to proceed.
 The [schematic](../hardware/controller_pcb/fab/schematic.pdf) and
 [net assignments](../hardware/controller_pcb/tools/design.py) cover this
-revision. Do not mix the earlier Rev A or B parts, procedures and case files
-with Rev C.
+revision. Do not mix the earlier Rev A, B or C parts, procedures and case files
+with Rev D.
 
 ## Requirements and field evidence
 
@@ -33,7 +34,7 @@ observation proves causation. Measure the actual rail and protocol before
 ordering, then repeat on the assembled hardware. Treat 200 mA as an observed
 condition to investigate, never a guaranteed budget.
 
-Rev C separates three decisions. J1 power must be good for the fan gate.
+Rev D separates three decisions. J1 power must be good for the fan gate.
 J2 must see an adequate Type-C advertisement to supply the reservoir.
 The charger needs an independent, supervised authorization even when
 the reservoir and MCU are up. Any one of these can be unavailable while
@@ -148,6 +149,43 @@ hot replug, slow collapse, battery-only cold start and EN reset under load.
 Below the rising threshold a partly discharged pack may carry a running
 board and still be unable to restart it by itself.
 
+## Cable power monitor
+
+The [INA219BIDCNR](https://www.ti.com/lit/ds/symlink/ina219.pdf) at U15
+uses the existing pulse-rated 1 Ω R38 as its shunt. This adds no series
+resistor to the supply path. Each resistor pad has its own pickup.
+R53 and R54 are [10 Ω 0402 parts](https://jlcpcb.com/partdetail/25820-0402WGF100JTCE/C25077)
+in the measurement leads only, to limit fast input transients. Pin 1
+senses FAN_IN, pin 2 senses FAN_VBUS near TP4. C33 bypasses VS to ground.
+Verify these leads on the bare PCB. Any shared load trace changes the
+effective shunt. Measure the assembled resistance at the pickup points.
+
+A0 and A1 are grounded. Reserve **0x40** on SDA GPIO38 and SCL GPIO39,
+including anything connected at J3. Check rise times with the full cable
+and all pull-ups. The fixture talks to U9 first. The
+[reader](../hardware/controller_pcb/commissioning/power_monitor.h) then
+triggers one 12-bit shunt and bus pair at a time (0x199B, 16 V bus,
+±320 mV shunt). The signed shunt word gives 10 µV per count. The bus
+word gives 4 mV per count after a three-bit shift. Reading both directly
+avoids a dependency on the calibration register. Reject late, incomplete,
+clipped, overflowed or reset conversions.
+
+Add the shunt voltage to the bus reading for the J1-side pad estimate.
+Multiply by the current through R38 for power entering this branch. This
+includes reservoir charging and R38 loss. It excludes R47/R48, R18,
+U8 and the IN+ pickup on the raw side. Check the connector voltage and
+actual current separately. Correct for shunt tolerance, PCB loss, input
+bias and offset. Compare U15 with the separate GPIO1 divider under
+steady load. Do not use the data to infer wall watts, 3V3 transients
+or battery current. U15 is powered on 3V3. Its input pins can see J1
+before VS rises. Check off-state leakage and back-power on hardware.
+
+Use the [bench procedure](../hardware/controller_pcb/commissioning/power_logger/README.md)
+to capture UART samples and rerun the load model with measured source
+droop. U15 is independent of the U13 comparator and U14 latch. Its
+sequential conversions can miss brief interruptions. Retain independent
+scope triggers for startup, surges, dips and fan safety tests.
+
 ## ESP32-S3 port
 
 U1 is the ESP32-S3-MINI-1-N4R2 (4 MB flash, 2 MB PSRAM). Keep the antenna
@@ -201,12 +239,16 @@ Use SHT41 for room temperature. Heat inside the case biases U6.
   write. Configure LEDC at zero duty and hold it there for off. Check the
   command at TP5 with an independent instrument before enabling the gate.
   Stop and signal a fault on attach, write, feedback or watchdog failure.
-- The [fixture logic](../hardware/controller_pcb/commissioning/rev_c.h)
+- The [fixture logic](../hardware/controller_pcb/commissioning/rev_d.h)
   requires a good supply for at least three seconds, a released button and
   a **new** press. A fault, OFF request, USB service session, stale sample,
   missed service deadline or interrupted fan rail drops arm first, clears
   the speed and requires a new qualification. Reject retained network
   requests after restart. Never let e-paper or storage work delay OFF.
+  The oldest reading must be younger than 250 ms and service must finish
+  less than 500 ms after the previous accepted poll. Include GPIO waits
+  and feedback in both deadlines. Bound every driver call and test an
+  independent watchdog. A stalled driver can prevent a software reset.
 - Before arming require TP9 high and the output off. Raise GPIO7, wait
   50 µs, recheck, pulse GPIO6 high once for 10 µs, return it low and wait
   another 50 µs. Require TP9 to have fallen and TP5 to remain low at zero
@@ -220,6 +262,10 @@ Use SHT41 for room temperature. Heat inside the case biases U6.
   after a detected loss until a fresh arm sequence. Reject any repeated
   command on power return. No comparator responds to arbitrarily short
   dips. Establish the minimum captured outage on the assembled circuit.
+  The fixture's `power_interrupted()` requires an independently latched
+  J1 event. While disarmed TP9 is already high. The R19/R20/C16 ADC
+  filter has a nominal 5 ms time constant and can miss a much shorter
+  interruption. Neither signal proves uninterrupted power during qualification.
 - Calibrate ADC gain, reference and loading. Check settled readings against
   the pads across temperature. A charged C24 can imitate a battery. A
   charged reservoir can imitate an external source. Require separate
@@ -228,7 +274,11 @@ Use SHT41 for room temperature. Heat inside the case biases U6.
   evaluation near 4.2 V, at reduced CPU speed with radio power saving.
   Measure actual available power. Pause writes and updates if power falls
   outside the proven window. Avoid simultaneous flash, SD and display
-  peaks. Prove recovery from power loss in each operation.
+  peaks. Prove recovery from power loss in each operation. Use the
+  [battery-free load studies](../hardware/controller_pcb/studies/README.md)
+  to choose test waveforms. Check U4 turn-on and the first rise of 3V3
+  separately. Never defer the initial charger inhibit or first U9 write
+  while waiting for a radio power budget.
 - Use the FAN light for commanded state and faults. No tachometer confirms
   rotation. Use the AIR light for the existing air-quality bands and leave
   it dark while warming up or missing. Confirm dimming, immediate button
@@ -278,7 +328,7 @@ stalled MCU. Never infer pack temperature from the room or controller.
 ### Charger transaction order
 
 These hex bytes implement the attended
-[commissioning state machine](../hardware/controller_pcb/commissioning/rev_c.h).
+[commissioning state machine](../hardware/controller_pcb/commissioning/rev_d.h).
 The host test supplies the clock, bus, independent supervision and simulated
 measurements. It cannot operate hardware. A board adapter must supply
 bounded I²C transactions, calibrated sampling, a persistent single-use
@@ -358,10 +408,10 @@ low within one second.
 
 The [release process](../hardware/controller_pcb/README.md#regenerating-and-verifying)
 checks exported copper, hole sizes and positions, solder mask, paste, assembly
-locations and electrical connectivity. The Rev C order contains 113 placements
-across 46 catalogue numbers. An independent comparison with the
-[EasyEDA component library](https://easyeda.com/) covered 409 pad centres
-on 112 placements, including all eight U14 pads. The largest centre
+locations and electrical connectivity. The Rev D order contains 117 placements
+across 48 catalogue numbers. An independent comparison with the
+[EasyEDA component library](https://easyeda.com/) covered 423 pad centres
+on 116 placements, including all eight U14 and all eight U15 pads. The largest centre
 difference was 0.234 mm at U6. The two library rows differ symmetrically.
 The actual controller pads match [Bosch figure 21](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf#page=43)
 with 0.50 × 0.35 mm lands at 0.65 mm pitch, 1.025 mm either side of
@@ -369,20 +419,27 @@ the package centre. Keep the package centred. Check pin 1, mask registration,
 land overlap and orientation on the assembler proof. Review the duplicate
 connector grounds, stacked USB contacts and switch terminal groups by function.
 
+The [TI DCN drawing](https://www.ti.com/lit/ds/symlink/ina219.pdf#page=37)
+specifies eight 0.45 × 1.10 mm lands at 0.65 mm pitch with 2.60 mm
+between rows. The [local footprint](../hardware/controller_pcb/fanctl.pretty/SOT-23-8_TI_DCN.kicad_mod)
+uses those dimensions. The largest centre difference to the
+[part library](https://jlcpcb.com/partdetail/TexasInstruments-INA219BIDCNR/C962069)
+was 0.074 mm after the placement correction.
+
 L1 had no usable library pad set. The [Cenker A6 series drawing](https://datasheet.lcsc.com/datasheet/pdf/3cb2191996ac7fbbfc9ea7fec95a0606.pdf#page=2)
 includes CKCS4020-1.5uH/N. Its CKCS4020 row specifies a 1.00 mm gap
 between two 1.70 × 3.70 mm lands. The [older sheet attached to C5120871](https://datasheet.lcsc.com/datasheet/pdf/aef54652dd45bb3b7212064007ae4354.pdf?productCode=C5120871#page=2)
 shows 1.30 mm wide lands with a 1.40 mm gap. Both use 2.70 mm centres.
-Rev C uses A6 for C5120871. The
+Rev D uses A6 for C5120871. The
 [order tests](../hardware/controller_pcb/tests/order_files.py) compare
-the L1 and U6 copper, mask and stencil dimensions and offsets against
+the L1, U6 and U15 copper, mask and stencil dimensions and offsets against
 these drawings relative to the actual placement centres.
 
 The release checks on the saved route found no ERC or DRC violations,
 unconnected pads, footprint errors or excluded checks. The plotted order
-has 116 nets, 441 logical pins, 301 plated holes or slots and eight
-non-plated holes. The checker matches 474 front mask, 55 rear mask and
-414 front paste flashes, including stacked J2 contacts and 12 unnumbered
+has 118 nets, 455 logical pins, 312 plated holes or slots and eight
+non-plated holes. The checker matches 488 front mask, 55 rear mask and
+428 front paste flashes, including stacked J2 contacts and 12 unnumbered
 stencil windows at U2, U3 and U9. The back stencil is empty.
 Minimum measured spacings are 0.150 mm between mask
 openings, 0.150 mm between paste apertures and 0.301 mm from copper to
@@ -390,13 +447,14 @@ the nominal outline. Confirm the edge process and tolerances on the panel.
 
 All ten print meshes passed the solid checks. The eight PA12 meshes
 also passed a sampled thin-wall check. The reimported standard assembly
-contained 284 solids and each deep assembly contained 291, including the
+contained 288 solids and each deep assembly contained 295, including the
 inert gauge and probe envelopes. All matched their tested positions and
 dimensions. The [fit sheet](../hardware/controller_pcb/fab/fit_check.pdf)
 is the next check on the **actual** display, screw threads, plugs and prints.
 
 The [ngspice study](../hardware/controller_pcb/tests/power.py) screens 486
-insertions, 972 brief fault cases and 243 delayed USB enables at 4.75,
+cold insertions, 243 J1 insertions with U15 powered, 972 brief faults
+and 243 delayed USB enables at 4.75,
 5.00 and 5.25 V. It also covers 36 service discharges. The largest
 predicted U2 input was 4.96 V. At the connectors,
 the models reached 6.00 V on a J1 fault and 5.74 V on J2 insertion. Ideal
@@ -406,6 +464,13 @@ and 10.64 W, with up to 267 and 64 µJ respectively over the 155 µs
 insertion windows. R34 peaked at 12.47 W during a fault and absorbed up
 to 99 µJ during insertion. The longest USB switch ramp test deposited up
 to 515 µJ in R39 over 7 ms, with peak power below 0.21 W.
+
+U15 input pins reached 6.00 V to ground and 4.095 V differential across
+the tested transients. Both fall within the data sheet's absolute limits
+in this model. The differential spike is well beyond the **0.320 V
+measurement range**. The decks include input bias and the sense resistors.
+They do not establish survivability under ESD or capture real cable ringing.
+Verify the pulses with a differential probe.
 
 Use the specified [CRCW-HP e3 parts](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=5).
 For a conservative screen, compare each peak as if sustained for the

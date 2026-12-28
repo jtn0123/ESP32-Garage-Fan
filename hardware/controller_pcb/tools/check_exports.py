@@ -194,9 +194,9 @@ def check_models():
 
 def order(folder):
     for file, components in (
-        ("fan_controller", 118),
-        ("fan_controller_with_display", 119),
-        ("fan_controller_battery", 120),
+        ("fan_controller", 122),
+        ("fan_controller_with_display", 123),
+        ("fan_controller_battery", 124),
     ):
         shape = read(folder / (file + ".step"))
         datum(shape)

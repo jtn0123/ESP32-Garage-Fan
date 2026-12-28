@@ -134,7 +134,7 @@ def board_components(path, battery):
     zero = headers[0].BoundingBox().zmax - z.TIP
     require(abs(zero) < EPS, "Unexpected board datum")
     pieces = list(model.translate((0, 0, -zero)))
-    expected = 119 + int(battery)  # 113 fitted + 4 hand + PCB + Wing + optional J6
+    expected = 123 + int(battery)  # 117 fitted + 4 hand + PCB + Wing + optional J6
     require(
         len(pieces) == expected,
         f"Missing or extra parts in {path} ({len(pieces)}/{expected})",

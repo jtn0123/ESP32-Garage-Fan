@@ -1,4 +1,4 @@
-"""Complete Rev C release inventories. Also runs on CI without CAD packages."""
+"""Complete Rev D release inventories. Also runs on CI without CAD packages."""
 
 import hashlib
 from pathlib import Path

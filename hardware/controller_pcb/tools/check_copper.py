@@ -165,43 +165,63 @@ def check_order():
     )
 
 
-def usb(pads, reference):
-    """All four travel paths include the centre span of the series part."""
+def check_usb_ground(reference, front_ground):
+    # Keep the entire straight section used in the impedance sweep intact.
+    # A via beside the pair can cut into the modeled grounds even if the
+    # plane still covers the individual traces and KiCad reports no error.
+    x, y = L.OX + L.LEFT + 56.925, -L.OY - L.TOP
+    require(reference.covers(box(x - 1, y - 42.5, x + 1, y - 34.5)), "USB model ground gap")
+    for left, right in ((-1, -0.576), (0.576, 1)):
+        require(
+            front_ground.covers(box(x + left, y - 42.5, x + right, y - 34.5)),
+            "USB model side pour gap",
+        )
+
+
+def usb_lengths(pads, tracks, reference, leg, resistor, contact):
+    """Measure one data line from U1 through its resistor to each J2 contact."""
+    nets = ("/USB_" + leg, "/MCU_" + leg)
+    nodes = {
+        ref + "." + pin: (round(x - L.OX - L.LEFT, 5), round(-y - L.OY - L.TOP, 5))
+        for ref, pin, net, x, y, *_ in pads
+        if net in nets
+    }
+    ends = {side: f"J2.{side}{contact}" for side in ("A", "B")}
+    require(
+        {k for k in nodes if k.startswith("J2.")} == set(ends.values()),
+        f"Wrong J2 contacts on {leg}",
+    )
+    lines = []
+    for net, a, b, w, side in tracks:
+        if net not in nets:
+            continue
+        require(side == "F.Cu" and abs(w - 0.2) < 1e-6, "Service USB trace changed layer or width")
+        lines.append(LineString([a, b]))
+        plane = LineString([(L.OX + L.LEFT + x, -L.OY - L.TOP - y) for x, y in (a, b)]).buffer(
+            w / 2
+        )
+        require(reference.covers(plane), f"In1 return gap on {net} at {a} -> {b}")
+    # Include the centre span of the series part in both orientations.
+    lines.append(LineString([nodes[resistor + ".1"], nodes[resistor + ".2"]]))
+    graph = nx.Graph()
+    for line in sh.get_parts(sh.union_all(lines, grid_size=1e-5)):
+        for a, b in zip(line.coords, list(line.coords)[1:]):
+            graph.add_edge(a, b, weight=math.dist(a, b))
+    (start,) = [xy for k, xy in nodes.items() if k.startswith("U1.")]
+    distances = nx.single_source_dijkstra_path_length(graph, start)
+    for key, point in nodes.items():
+        require(point in distances, f"Unreachable USB pad {key}")
+    return {side: distances[nodes[key]] for side, key in ends.items()}
+
+
+def usb(pads, reference, front_ground):
+    check_usb_ground(reference, front_ground)
     tracks = json.loads((BUILD / "tracks.json").read_text())
-    lengths = collections.defaultdict(list)
-    for leg, ref in (("DM", "R36"), ("DP", "R37")):
-        nets = ("/USB_" + leg, "/MCU_" + leg)
-        nodes = {
-            r + "." + pin: (round(x - L.OX - L.LEFT, 5), round(-y - L.OY - L.TOP, 5))
-            for r, pin, net, x, y, *_ in pads
-            if net in nets
-        }
-        lines = []
-        for net, a, b, w, side in tracks:
-            if net not in nets:
-                continue
-            require(
-                side == "F.Cu" and abs(w - 0.2) < 1e-6, "Service USB trace changed layer or width"
-            )
-            lines.append(LineString([a, b]))
-            plane = LineString([(L.OX + L.LEFT + x, -L.OY - L.TOP - y) for x, y in (a, b)]).buffer(
-                w / 2
-            )
-            require(reference.covers(plane), f"In1 return gap on {net} at {a} -> {b}")
-        lines.append(LineString([nodes[ref + ".1"], nodes[ref + ".2"]]))
-        graph = nx.Graph()
-        for line in sh.get_parts(sh.union_all(lines, grid_size=1e-5)):
-            for a, b in zip(line.coords, list(line.coords)[1:]):
-                graph.add_edge(a, b, weight=math.dist(a, b))
-        (start,) = [xy for k, xy in nodes.items() if k.startswith("U1.")]
-        for key, point in nodes.items():
-            d = nx.shortest_path_length(graph, start, point, weight="weight")
-            if key.startswith("J2."):
-                lengths[key[3]].append(d)
-    require(set(lengths) == {"A", "B"}, "Both USB orientations required")
-    for end, pair in lengths.items():
-        require(len(pair) == 2 and abs(pair[1] - pair[0]) < 0.20, f"USB {end} skew {pair}")
-        print(f"J2 {end}: D- {pair[0]:.3f} mm, D+ {pair[1]:.3f} mm, continuous In1 return")
+    dm = usb_lengths(pads, tracks, reference, "DM", "R36", "7")
+    dp = usb_lengths(pads, tracks, reference, "DP", "R37", "6")
+    for end in ("A", "B"):
+        require(abs(dp[end] - dm[end]) < 0.20, f"USB {end} skew {dm[end]}, {dp[end]}")
+        print(f"J2 {end}: D- {dm[end]:.3f} mm, D+ {dp[end]:.3f} mm, continuous In1 return")
 
 
 def check_drills(pth, npth):
@@ -279,6 +299,34 @@ def check_apertures():
     return layers[".gts"], layers[".gtp"]
 
 
+def check_pickups(pads, front, plated):
+    """Virtually cut each 0.2 mm tap in the front artwork beside its 0402.
+
+    The sense land must then be alone, without any load pad or plated hole.
+    Ordinary net continuity would still pass if D1 or J1 used the pickup.
+    """
+    locations = {(r, p): Point(x, y) for r, p, _, x, y, _, _, layers, *_ in pads if 0 in layers}
+    for pin, tap in (("1", "R53"), ("2", "R54")):
+        a, b = locations["R38", pin], locations[tap, "1"]
+        require(a.y == b.y and b.x > a.x, f"Recheck R38 pickup geometry at {tap}")
+        # Cut 60 um before the edge of the 0.64 mm wide sense land.
+        x = b.x - 0.38
+        slot = box(x - 0.02, b.y - 0.35, x + 0.02, b.y + 0.35)
+        island = next(c for c in front if c.covers(b))
+        require(
+            island.covers(a) and abs(island.intersection(slot).area - 0.04 * 0.2) < 1e-5,
+            f"Missing direct sense connection to {tap}",
+        )
+        stub = next(c for c in sh.get_parts(island.difference(slot)) if c.covers(b))
+        require(
+            stub.area < 0.4
+            and not any(stub.intersects(hole) for hole in plated)
+            and {k for k, pt in locations.items() if stub.covers(pt)} == {(tap, "1")},
+            f"Load connected through {tap} pickup",
+        )
+    print("Verified separate R38 sense pickups on the front copper.")
+
+
 def check_copper():
     pads = json.loads((BUILD / "pads.json").read_text())
     expected = netlist()
@@ -349,7 +397,12 @@ def check_copper():
         d = min(a.distance(b) for k, a in enumerate(openings) for b in openings[:k])
         require(d >= minimum - 1e-5, f"{name} separation {d}")
         print(f"Minimum {name} spacing {d:.3f} mm")
-    usb(pads, sh.union_all([zones[i][j] for i, j in seen["/GND"] if i == 1]))
+    check_pickups(pads, zones[0], pth)
+    usb(
+        pads,
+        sh.union_all([zones[i][j] for i, j in seen["/GND"] if i == 1]),
+        sh.union_all([zones[i][j] for i, j in seen["/GND"] if i == 0]),
+    )
 
 
 if __name__ == "__main__":

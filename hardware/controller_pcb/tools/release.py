@@ -205,7 +205,7 @@ def route(mode, autoroute):
             out=SES,
         )
     else:
-        shutil.copy2(require(ROOT / "routing/rev_c.ses"), SES)
+        shutil.copy2(require(ROOT / "routing/rev_d.ses"), SES)
     pcb("ses")
     pcb("finish")
     board_check()
