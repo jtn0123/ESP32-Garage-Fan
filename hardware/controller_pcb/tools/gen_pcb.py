@@ -422,10 +422,65 @@ def usb_power(board):
     )
 
 
+def fan_monitor(board):
+    """Separate low-current pickups on the quiet edge of each R38 land."""
+    for pad, ref, net in (("1", "R53", "/FAN_IN"), ("2", "R54", "/FAN_VBUS")):
+        track(board, net, [pad_xy(board, "R38", pad), pad_xy(board, ref, "1")], 0.2)
+
+    # Short, paired sense traces on the back. Do not route any load current
+    # through the 0402 parts or share copper with the raw J1 comparator.
+    for ref, net, pin, start, bend, end in (
+        ("R53", "/J1_PLUS", "1", (13.26, 43.2425), 40.25, (11.61, 35.08)),
+        ("R54", "/J1_MINUS", "2", (14.83, 42.3575), 39.95, (12.63, 35.08)),
+    ):
+        track(board, net, [pad_xy(board, ref, "2"), start], 0.2)
+        via(board, net, *start)
+        x, y = end
+        track(
+            board,
+            net,
+            [start, (start[0], bend), (x, bend - (start[0] - x)), end],
+            0.2,
+            pcbnew.B_Cu,
+        )
+        via(board, net, *end)
+        px, py = pad_xy(board, "U15", pin)
+        track(board, net, [end, (px, y - abs(px - x)), (px, py)], 0.2)
+
+    # Local ground and supply. Pin 4 to the bypass first, with a separate
+    # via at the capacitor for the 3V3 plane.
+    x, y = pad_xy(board, "U15", "3")
+    track(board, "/GND", [(x, y), (x, 34.61), (13.62, 35.055)], 0.25)
+    via(board, "/GND", 13.62, 35.055)
+    x, y = pad_xy(board, "U15", "4")
+    cx, cy = pad_xy(board, "C33", "1")
+    track(board, "/+3V3", [(x, y), (cx - y + cy, y), (cx, cy), (cx, cy - 0.97)], 0.3)
+    via(board, "/+3V3", cx, cy - 0.97)
+    x, y = pad_xy(board, "C33", "2")
+    track(board, "/GND", [(x, y), (x, y + 0.96)], 0.3)
+    via(board, "/GND", x, y + 0.96)
+
+
 def preroute(board):
     """The few connections laid by hand. Safe to call again after the autorouter."""
     usb_pair(board)
     usb_power(board)
+    fan_monitor(board)
+    # Preserve the narrow channels either side of the fan and USB routes.
+    # D- reaches R18 on the back, from the centre of the U8 feed-through.
+    track(board, "/FAN_DM", [pad_xy(board, "R18", "2"), (8.005, 33.62)], 0.2)
+    via(board, "/FAN_DM", 8.005, 33.62)
+    track(
+        board,
+        "/FAN_DM",
+        [(8.005, 33.62), (9.46, 35.075), (9.46, 41.63), (8.88, 42.21)],
+        0.2,
+        pcbnew.B_Cu,
+    )
+    via(board, "/FAN_DM", 8.88, 42.21)
+    track(board, "/FAN_DM", [pad_xy(board, "U8", "1"), pad_xy(board, "U8", "6")], 0.2)
+    track(board, "/+3V3", [pad_xy(board, "R45", "1"), (53.95, 3.425)], 0.3)
+    via(board, "/+3V3", 53.95, 3.425)
     # U11's pad is ringed by power and data. Tie it directly to In1 so a
     # closed copper island can never masquerade as ground at the load switch.
     track(board, "/GND", [pad_xy(board, "U11", "2"), (56.31, 46.99), (56.14, 46.82)], 0.3)
@@ -846,7 +901,15 @@ def finish():
     removed = [
         t
         for t in board.GetTracks()
-        if t.GetNetname() in ("/SW1", "/SW2", "/USB_DP", "/USB_DM", "/MCU_DP", "/MCU_DM")
+        if t.GetNetname()
+        in ("/SW1", "/SW2", "/USB_DP", "/USB_DM", "/MCU_DP", "/MCU_DM", "/J1_PLUS", "/J1_MINUS")
+        # FreeRouting can add sub-micron links at half-micron pad centres.
+        # Discard these stubs inside the R38 tap lands before widening.
+        or (
+            t.GetNetname() in ("/FAN_IN", "/FAN_VBUS")
+            and t.GetClass() == "PCB_TRACK"
+            and same(t.GetStart(), t.GetEnd())
+        )
     ]
     for t in removed:
         board.Remove(t)

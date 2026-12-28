@@ -1,4 +1,4 @@
-"""Battery-free Rev C load screen, from a measured J1 rail to the 3V3 load.
+"""Battery-free Rev D load screen, from a measured J1 rail to the 3V3 load.
 
 Predict demand *up to* an input limit. Never extrapolate a brownout, thermal
 shutdown, or real Wi-Fi duty cycle from this averaged circuit.
@@ -19,29 +19,42 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # SI units internally. Load profiles are (duration in ms, total mA on 3V3).
 VOUT = 0.5 * (1 + 1000 / 180)
-AUX = 0.006  # local fan-branch loads before D1, including R1
+# 6 mA allowance before D1 plus active U15 IN- (typical 20 uA and
+# 5.25 V / 320 kohm, rounded up). IN+ is upstream of R38.
+AUX = 0.00604
+MONITOR_MA = 1  # full active supply budget through the converter, even between shots
 BIAS = 0.001  # assumed reservoir leakage, dividers and quiescent current
 R38 = 1.01
-WAIT_MA = 60
+WAIT_MA = 60 + MONITOR_MA
 READY = 4.20
 DURATION = 120
 # U9 0x05 = 0x20, tracking VINDPM with an empty BAT node. Stop before the
 # possible onset of input management, not at an inferred MCU reset voltage.
 MIN_TP3 = 3.60 * 1.03
 LIMITS = (25230 / 181.8**1.016, 23950 / 180**0.977, 22980 / 178.2**0.94)
-OVERLAP = ((10, 450), (90, 110))
-SERIAL = ((10, 370), (10, 190), (80, 110))
-PACED = ((10, 370), (10, 190), (20, 110), (60, 60))
+
+
+def profile(*steps):
+    """Turn hypothesized Rev C loads into total Rev D loads, including U15."""
+    return tuple((ms, ma + MONITOR_MA) for ms, ma in steps)
+
+
+OVERLAP = profile((10, 450), (90, 110))
+SERIAL = profile((10, 370), (10, 190), (80, 110))
+PACED = profile((10, 370), (10, 190), (20, 110), (60, 60))
 PLANS = {
     "immediate": (False, OVERLAP),
     "early_split": (False, SERIAL),
     "overlap": (True, OVERLAP),
     "split": (True, SERIAL),
     # Same average load as paced, with the auxiliary work still inside TX.
-    "quiet_overlap": (True, ((10, 450), (30, 110), (60, 60))),
+    "quiet_overlap": (True, profile((10, 450), (30, 110), (60, 60))),
     "paced": (True, PACED),
-    "idle80": (True, ((10, 370), (10, 190), (20, 110), (60, 80))),
-    "long_tx": (True, ((20, 370), (10, 190), (20, 110), (50, 60))),
+    "idle80": (True, profile((10, 370), (10, 190), (20, 110), (60, 80))),
+    "long_tx": (True, profile((20, 370), (10, 190), (20, 110), (50, 60))),
+    "combined": (True, profile((20, 370), (10, 190), (20, 110), (50, 80))),
+    # Only defer discretionary work. Never change supervision or OFF service.
+    "spaced": (True, profile((20, 370), (10, 190), (20, 110), (150, 80))),
 }
 
 
@@ -51,6 +64,12 @@ def check_board():
         "R1": ("1k", "FAN_VBUS", "GND"),
         "R2": ("180k", "ILIM", "GND"),
         "R38": ("1R", "FAN_IN", "FAN_VBUS"),
+        "R53": ("10", "FAN_IN", "J1_PLUS"),
+        "R54": ("10", "FAN_VBUS", "J1_MINUS"),
+        "C33": ("100n", "+3V3", "GND"),
+        "R21": ("100k", "V_RES", "SENSE_RES"),
+        "R22": ("100k", "SENSE_RES", "GND"),
+        "C17": ("100n", "SENSE_RES", "GND"),
         "D1": ("SS14", "VIN_OR", "FAN_VBUS"),
         "R3": ("47k", "V_RES", "V_MID"),
         "R4": ("47k", "V_MID", "GND"),
@@ -81,6 +100,7 @@ def check_board():
         if parts[ref]["value"] != value or parts[ref]["nets"] != {"1": pin1, "2": pin2}:
             raise ValueError(f"Revisit screen for {ref}")
     for ref, code, rails in (
+        ("U15", "C962069", {"1": "J1_PLUS", "2": "J1_MINUS", "3": "GND", "4": "+3V3"}),
         ("U2", "C138719", {"IN": "VIN_OR", "OUT": "V_RES", "ILIM": "ILIM"}),
         ("U9", "C44639442", {"IN": "V_RES", "SYS": "V_SYS", "BAT": "VBAT"}),
         ("U3", "C15483", {"VIN": "V_SYS", "VOUT": "+3V3"}),
@@ -110,13 +130,18 @@ class Plant:
     regulation: float = 4.41
     enable: float = 1.242 * (1 + 1 / 0.62 + 1 / 2.1)
 
+    # Zero source resistance means j1 is already the loaded measurement.
+    # With a fitted load line j1 is its intercept, before the measured sag.
+    source_ohm: float = 0.0
+    shunt_ohm: float = R38
+
     @property
     def supply(self):
-        return self.j1 - self.diode - R38 * AUX
+        return self.j1 - self.diode - (self.source_ohm + self.shunt_ohm) * AUX
 
     @property
     def series(self):
-        return R38 + self.u2_ohm
+        return self.source_ohm + self.shunt_ohm + self.u2_ohm
 
     def available(self, voltage):
         return min(self.limit_ma / 1000, max(0.0, (self.supply - voltage) / self.series))
@@ -144,12 +169,17 @@ class Plant:
         """
         p = VOUT * load_ma / (1000 * self.efficiency)
         rs, rc = self.series, self.esr
-        r = rs * rc / (rs + rc)
-        v = (rs * internal + rc * self.supply) / (rs + rc) - BIAS * r
-        demand = required_current(p, v, r + self.u9_ohm, self.regulation)
-        source = (self.supply - internal + rc * (demand + BIAS)) / (rs + rc)
-        if source < 0 or source > self.limit_ma / 1000:
-            source = min(self.limit_ma / 1000, max(0.0, source))
+        source = 0.0
+        limit = self.limit_ma / 1000
+        if self.supply > 0 and limit > 0:
+            resistance = rs * rc / (rs + rc)
+            v = (rs * internal + rc * self.supply) / (rs + rc) - BIAS * resistance
+            demand = required_current(p, v, resistance + self.u9_ohm, self.regulation)
+            source = (self.supply - internal + rc * (demand + BIAS)) / (rs + rc)
+        # With no J1, D1 isolates the reservoir. Never solve the fictitious
+        # reverse current into a dead source before testing this branch.
+        if source <= 0 or source >= limit:
+            source = min(limit, max(0.0, source))
             v = internal + rc * (source - BIAS)
             demand = required_current(p, v, rc + self.u9_ohm, self.regulation)
         res = internal + rc * (source - demand - BIAS)
@@ -215,8 +245,8 @@ def qualify(plant, start, step_ms, wait_ma=WAIT_MA):
 
 
 def cycle_load(profile, step_ms):
-    if step_ms <= 0 or sum(t for t, _ in profile) != 100:
-        raise ValueError("Expected a 100 ms cycle with whole steps")
+    if step_ms <= 0 or sum(t for t, _ in profile) not in (100, 200):
+        raise ValueError("Expected a 100 or 200 ms cycle with whole steps")
     if any(t <= 0 or t % step_ms or not (0 <= i < math.inf) for t, i in profile):
         raise ValueError("Invalid duration, step or current")
     return [i for t, i in profile for _ in range(0, t, step_ms)]
@@ -227,6 +257,8 @@ def replay(plant, cap, profile, duration=DURATION, step_ms=10):
         raise ValueError("Use a finite positive initial voltage and positive whole seconds")
     cycle = cycle_load(profile, step_ms)
     low, peak = math.inf, 0.0
+    feed_min, feed_max = math.inf, 0.0
+    local = AUX if plant.j1 > 0 else 0.0
     dt = step_ms / 1000
     prev = cap
     for ms in range(0, duration * 1000, step_ms):
@@ -235,6 +267,8 @@ def replay(plant, cap, profile, duration=DURATION, step_ms=10):
         cap, first, end = plant.step(cap, cycle[(ms // step_ms) % len(cycle)], dt)
         low = min(low, first.reservoir, end.reservoir)
         peak = max(peak, first.demand, end.demand)
+        feed_min = min(feed_min, first.source, end.source)
+        feed_max = max(feed_max, first.source, end.source)
         reason = boundary(plant, low, peak)
         if reason:
             # Discard the step that crossed a boundary. No post-limit estimates.
@@ -245,14 +279,16 @@ def replay(plant, cap, profile, duration=DURATION, step_ms=10):
         status="complete",
         completed_ms=duration * 1000,
         min_tp3_v=low,
+        min_feed_a=feed_min + local,
+        max_feed_a=feed_max + local,
         peak_u9_ma=1000 * peak,
         last_second_mv=1000 * (cap - prev),
     )
 
 
-def corners():
+def corners(voltages=(4.75, 5.0, 5.25)):
     for j1, vf, limit, cap, esr in product(
-        (4.75, 5.0, 5.25), (0.25, 0.35, 0.45), LIMITS, (0.45, 0.5, 0.65), (0.44, 0.8)
+        voltages, (0.25, 0.35, 0.45), LIMITS, (0.45, 0.5, 0.65), (0.44, 0.8)
     ):
         plant = Plant(j1, vf, limit, cap, esr)
         yield plant
@@ -269,7 +305,8 @@ def screen(plant, step_ms=10):
             plan=name,
             cold_s=t,
             dc_at_ready_ma=plant.sustainable_ma(READY),
-            mean_load_ma=sum(t * i for t, i in profile) / 100,
+            period_ms=sum(t for t, _ in profile),
+            mean_load_ma=sum(t * i for t, i in profile) / sum(t for t, _ in profile),
         )
         if start is None:
             yield dict(row, status="no_margin")

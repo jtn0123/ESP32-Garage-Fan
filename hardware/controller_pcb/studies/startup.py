@@ -1,4 +1,4 @@
-"""Two-stage ngspice sensitivity check of Rev C cold start without a battery.
+"""Two-stage ngspice sensitivity check of Rev D cold start without a battery.
 
 First, solve the enable divider on a rising V_SYS ramp. Then, starting at
 that voltage, ask what current and voltage an assumed linear rise on 3V3
@@ -49,12 +49,14 @@ C8 sense 0 22n
 
 def ramp(p, start, cap_uf, time_ms):
     # Charging C at constant dV/dt takes a linear power ramp, P=C*V*dV/dt.
-    # No MCU, radio, sensor or Wing consumption. Only an assumed conversion loss.
+    # Include U15 throughout the rise as a sensitivity. No MCU, radio
+    # or Wing consumption. Apply the same assumed conversion loss.
     watts = cap_uf * 1e-6 * r.VOUT**2 / (time_ms * 0.001 * p.efficiency)
+    watts += r.MONITOR_MA * r.VOUT / (1000 * p.efficiency)
     current = p.limit_ma / 1000
     cap = start - (current - r.BIAS) * p.esr
     t = time_ms * 1e-3
-    deck = f"""Load needed for linear 3V3 ramp, cap only
+    deck = f"""Load needed for linear 3V3 ramp, cap and monitor
 .option reltol=1e-7 method=gear
 Isrc 0 tp3 {current}
 Ibias tp3 0 {r.BIAS}
@@ -83,8 +85,8 @@ def main():
         for part in r.PARTS
         if part["ref"].startswith("C") and set(part["nets"].values()) == {"+3V3", "GND"}
     }
-    if sorted(parts.values()) != ["100n"] * 6 + ["10u"] + ["22u"] * 3:
-        raise ValueError("Recheck 76.6 uF output bank")
+    if sorted(parts.values()) != ["100n"] * 7 + ["10u"] + ["22u"] * 3:
+        raise ValueError("Recheck 76.7 uF output bank")
     with (OUTPUT / "ramp.csv").open("w", newline="") as f:
         out = csv.writer(f)
         out.writerow(
@@ -102,7 +104,7 @@ def main():
             p = r.Plant()
             start, deck = rising(p, corner)
             (OUTPUT / f"{corner}.cir").write_text(deck)
-            for uf, ms in product((38.3, 76.6), (1, 1.5, 2, 3, 5)):
+            for uf, ms in product((38.35, 76.7), (1, 1.5, 2, 3, 5)):
                 v, deck = ramp(p, start, uf, ms)
                 result = r.boundary(p, v["lowest"], v["peak"])
                 (OUTPUT / f"{corner}-{uf}-{ms}.cir").write_text(deck)

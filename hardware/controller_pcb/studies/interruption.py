@@ -2,7 +2,7 @@
 
 Offline passive-network experiment only. Do not short hardware. Model a quiet
 fan port with no cable load, D1 reverse biased, a live independent 3V3 supply,
-no leakage and high impedance sensing. This predicts voltages, never response
+active U15 bias and high impedance ADC sensing. This predicts voltages, never response
 times or guaranteed capture by the comparator, latch or firmware.
 """
 
@@ -10,6 +10,7 @@ import csv
 from itertools import product
 
 import reservoir as r
+from sense import probes
 from spice import measure
 
 TYPES = ("open", "forced_0", "forced_3.5", "forced_4.55")
@@ -32,6 +33,7 @@ def circuit(mode, us):
         ".subckt fixture upstream gate raw tp4 sense adc params: ctp=1.1u cadc=100n cin=10p",
         "S1 upstream raw gate 0 contact",
         "R38 raw tp4 1",
+        probes("raw", "tp4", active=True),
         "R1 tp4 0 1k",
         "C34 tp4 0 {ctp}",
         "R47 raw sense 267k",

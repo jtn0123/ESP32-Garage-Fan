@@ -23,13 +23,14 @@ OUT = os.path.dirname(HERE)
 # always KiCad's. This table says how each part differs: LCSC number -> (degrees to
 # add, then x and y in mm from KiCad's origin to the part's centre, y up, with the
 # footprint unrotated). Each row comes from laying the pads of the library's drawing
-# for that exact number over KiCad's, pin by pin (2026-12-26). It goes by part and not
-# by package because two parts in the same package can differ: the USBLC6 and the
+# for that exact number over KiCad's, pin by pin (Rev C, then Rev D additions).
+# Use the part number. The same package can have different rotations. USBLC6 and
 # TLV3011B are both SOT-23-6 and sit 90 degrees apart. Parts not listed agree.
 # JLCPCB's placement preview is still the check that counts.
 JLC_FIX = {
     "C7519": (270, 0, 0),  # U8: fan ESD protection
     "C2682144": (270, 0, 0),  # U5: translating AND
+    "C962069": (180, 0, 0),  # U15: DCN pin 1 at lower right in the supplier drawing
     "C503431": (180, 0, 0),  # U14: fan interlock latch
     "C97502": (270, 0, 0),  # U7: two-line USB TVS
     "C895444": (270, 0, 0),  # U10: Type-C sink

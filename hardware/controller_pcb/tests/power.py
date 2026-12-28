@@ -1,4 +1,4 @@
-"""Run the Rev C input, service and single-fault screening cases with ngspice.
+"""Run the Rev D input, service and single-fault screening cases with ngspice.
 
 These tests are sensitivity studies. No regulator control-loop, source foldback,
 connector bounce, component damage, ESD or battery behaviour is inferred.
@@ -16,7 +16,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studies"))
+
 from design import PARTS
+from sense import probes
+from spice import measure
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,6 +55,9 @@ def screen_inputs():
         "R34": "1R",
         "R35": "2.7k",
         "R38": "1R",
+        "U15": "INA219BIDCNR",
+        "R53": "10",
+        "R54": "10",
         "R39": "2.2R",
         "R3": "47k",
         "R4": "47k",
@@ -85,13 +92,14 @@ def lines(port, v, cable, caps, mode, param):
     usb = port == "J2"
     # Insert with U11 disabled on USB, then ramp it separately on a settled
     # rail. Fault simulation starts with the limiter supplying 100 mA.
-    source = f"PULSE(0 {v} 1u {param}u .1u 1m 2m)" if mode == "insert" else str(v)
+    insert = mode in ("insert", "warm")
+    source = f"PULSE(0 {v} 1u {param}u .1u 1m 2m)" if insert else str(v)
     tstop = "155u"
     step = "12n"
     series = 2.2 if usb else 1.0
     path = "Rpass rail sw .09" if usb else "Rpass rail sw .0001"
     load = "Ridle inp 0 100k"
-    if mode == "insert" and usb:
+    if insert and usb:
         path = "Roff rail sw 100Meg"
     if mode == "fault":
         duration, limit = param
@@ -104,12 +112,27 @@ def lines(port, v, cable, caps, mode, param):
         step = ".3u"
         # Linearised slew sensitivity, not TI's switch macromodel.
         path = f"Bpass rail sw I={{max(0,(min(V(rail),max(0,(time-.0001)*{param}e3))-V(sw))/.09)}}"
+        # Otherwise SW floats while the ideal switch and diode are both
+        # off. Give the initial operating point a DC reference (<6 nA).
+        path += "\nRref sw 0 1G"
         load = "Bload inp 0 I={min(.176,max(0,(V(inp)-2.4)*.50))}"
-    return f"""Rev C {port} {mode}
+    # Check the input pin ratings independently of the ADC scale. The
+    # physical board has no U15 on the service port.
+    probe_checks = (
+        ""
+        if usb
+        else """
+.meas tran u15min min par('min(v(mp),v(mn))')
+.meas tran u15max max par('max(v(mp),v(mn))')
+.meas tran u15diff max par('abs(v(mp,mn))')"""
+    )
+    return f"""Rev D {port} {mode}
 Vsrc src 0 {source}
 Rc src a {r}
 Lc a jack {inductance}u
-Risolate jack rail {series}
+Vbranch jack terminal 0
+Risolate terminal rail {series}
+{"" if usb else probes("jack", "rail", active=mode != "insert")}
 Rbleed rail 0 {2700 if usb else 1000}
 Clocal rail 0 {j2 if usb else j1}u
 {path}
@@ -127,6 +150,8 @@ C2 a2 0 {b}u
 .meas tran raw max v(jack)
 .meas tran imin min v(jack)
 .meas tran amps max i(Lc)
+.meas tran series max par('abs(i(Vbranch))')
+{probe_checks}
 .meas tran r34_uj integ par('1e6*v(inp,damp)*v(inp,damp)')
 .meas tran r34_w max par('v(inp,damp)*v(inp,damp)')
 .meas tran resistor_uj integ par('1e6*v(jack,rail)*v(jack,rail)/{series}')
@@ -146,6 +171,7 @@ def transient(mode, ports, params):
             "raw",
             "imin",
             "amps",
+            "series",
             "r34_uj",
             "r34_w",
             "resistor_uj",
@@ -167,35 +193,45 @@ def transient(mode, ports, params):
                 "jack_V",
                 "jack_min_V",
                 "current_A",
+                "series_peak_A",
                 "R34_energy_uJ",
                 "R34_peak_W",
                 "R38_or_R39_energy_uJ",
                 "R38_or_R39_peak_W",
+                "U15_min_V",
+                "U15_max_V",
+                "U15_peak_differential_V",
             )
         )
         for port, v, cable, caps, param in product(ports, SUPPLIES, CABLES, CAPS, params):
             deck = lines(port, v, cable, caps, mode, param)
-            raw = run(deck)
-            row = [
-                float(re.search(r"^" + name + r"\s+=\s+([-+0-9.e]+)", raw, re.M)[1])
-                for name in fields
-            ]
-            # Use the terminal voltage for peak power so a negative
-            # current excursion cannot escape a positive-only peak check.
-            if row[-2] <= 0 or row[-1] + 0.0001 < row[4] ** 2 * (2.2 if port == "J2" else 1.0):
-                raise ValueError("Series resistance / pulse power mismatch")
+            inputs = ("u15min", "u15max", "u15diff")
+            values = measure(deck, set(fields + inputs if port == "J1" else fields))
+            # Sense actual resistor current independently of the upstream
+            # probe bias. Six significant digits in both ngspice measurements
+            # can contribute 5 ppm each, twice for the squared current.
+            peak = values["series"] ** 2 * (2.2 if port == "J2" else 1.0)
+            if values["resistor_uj"] <= 0 or not np.isclose(
+                values["maxwatts"], peak, rtol=1.6e-5, atol=0
+            ):
+                raise ValueError(f"Series resistance / pulse power mismatch in {mode}: {values}")
+            if port == "J1" and (
+                values["u15min"] < -0.3 or values["u15max"] > 26 or values["u15diff"] > 26
+            ):
+                raise ValueError(f"U15 input overstress in {mode}: {values}")
+            row = [values.get(key) for key in fields + inputs]
             writer.writerow((port, v, *cable, *caps, param, *row))
-            for name, value in zip(fields, row):
+            for name, value in values.items():
                 key = port, name
                 if key not in worst or (
-                    value < worst[key] if name == "imin" else value > worst[key]
+                    value < worst[key] if name in ("imin", "u15min") else value > worst[key]
                 ):
                     worst[key] = value
                     (OUT / f"{mode}-{port}-{name}.cir").write_text(deck)
             count += 1
     print(f"{mode}: {count} cases")
     for port in ports:
-        report = {k: round(worst[port, k], 4) for k in fields}
+        report = {k: round(value, 5) for (p, k), value in worst.items() if p == port}
         print(port, report, flush=True)
         if worst[port, "local"] > 5.5 or worst[port, "peak"] >= 7.0 or worst[port, "imin"] < -0.3:
             raise ValueError(f"Investigate {mode} rail range on {port}")
@@ -288,5 +324,6 @@ if __name__ == "__main__":
     screen_inputs()
     discharge()
     transient("insert", ("J1", "J2"), (0.1, 5.0, 20.0))
+    transient("warm", ("J1",), (0.1, 5.0, 20.0))
     transient("fault", ("J1", "J2"), tuple(product((1, 2, 3), (10, 50))))
     transient("enable", ("J2",), (1.5, 2.3, 4.0))

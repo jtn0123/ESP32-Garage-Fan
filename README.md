@@ -10,8 +10,10 @@ HIGH fraction for speed and **solid LOW for off**. The stock wall controller
 has the opposite idle level. See the [live polarity test](docs/HARDWARE.md#the-polarity-gotcha-read-before-changing-the-duty-table)
 before using the [analyzer captures](docs/fan_protocol/PROTOCOL.md).
 
-The [Rev C custom board and printable case](hardware/controller_pcb/README.md)
+The [Rev D custom board and printable case](hardware/controller_pcb/README.md)
 are a separate ESP32-S3 prototype. Both released Feather images target the S2.
+Use the separate [Rev D bench logger](hardware/controller_pcb/commissioning/power_logger/README.md)
+to measure the controller's cable power and [test its supply model](hardware/controller_pcb/studies/README.md#power-and-scheduling).
 Keep the fan and battery disconnected during first power-up.
 
 ## Features

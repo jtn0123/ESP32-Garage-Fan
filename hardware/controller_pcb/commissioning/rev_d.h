@@ -1,12 +1,12 @@
 #pragma once
 
-// Executable commissioning specification for the Rev C fixture. This is
+// Executable commissioning specification for the Rev D fixture. This is
 // deliberately outside the deployed Feather environment. No GPIO driver,
 // battery approval, automatic charge request or live fan command is supplied.
 #include <algorithm>
 #include <cstdint>
 
-namespace rev_c {
+namespace rev_d {
 
 constexpr int kSda = 38, kScl = 39, kChargeRequest = 16, kPackTemperature = 5;
 constexpr int kFanHold = 7, kFanClock = 6, kArmReadbackN = 18, kFanPwm = 17;
@@ -299,4 +299,4 @@ class Fan {
     return false;
   }
 };
-}  // namespace rev_c
+}  // namespace rev_d

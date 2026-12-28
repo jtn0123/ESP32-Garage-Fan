@@ -1,4 +1,4 @@
-"""Generate and re-read the two Rev C unpowered, 1:1 inspection sheets."""
+"""Generate and re-read the two Rev D unpowered, 1:1 inspection sheets."""
 
 import json
 import math

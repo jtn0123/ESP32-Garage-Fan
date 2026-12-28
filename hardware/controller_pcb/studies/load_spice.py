@@ -7,17 +7,18 @@ import reservoir as r
 from spice import measure
 
 OUTPUT = r.ROOT / "build" / "load_spice"
-LOCAL = """C3 fan 0 1.1u
+INPUT_CAPS = """C3 fan 0 1.1u
 C2 in 0 10u
 R34 in damp 1
-C1 damp 0 22u
-C22 tp3 0 4.7u
+C1 damp 0 22u"""
+OUTPUT_CAPS = """C22 tp3 0 4.7u
 Csys sys 0 54u"""
 
 
 def waveform(profile):
     # Superpose the pulses on the last segment's current. Each edge takes
     # 100 ns and the voltage on the final node represents amperes at 3V3.
+    period = sum(t for t, _ in profile)
     base = profile[-1][1]
     pieces = [f"Vrest n0 0 {base/1000}"]
     offset = 0
@@ -25,7 +26,7 @@ def waveform(profile):
         width = duration * 1e-3 - 1e-7
         pieces.append(
             f"Vstep{i} n{i+1} n{i} PULSE(0 {(current-base)/1000} "
-            f"{offset}m .1u .1u {width} 100m)"
+            f"{offset}m .1u .1u {width} {period}m)"
         )
         offset += duration
     return "\n".join(pieces)
@@ -34,7 +35,10 @@ def waveform(profile):
 def circuit(plant, cap, profile, result, local):
     # Measure the first unsupported demand. We do not model device behavior
     # after overload. Never report extrema from beyond that boundary.
-    seconds = result["completed_ms"] / 1000
+    start = result["completed_ms"] / 1000
+    seconds = start
+    offset = ""
+    save = ""
     if result["status"] == "complete":
         measures = ".meas tran lowest min v(tp3)\n.meas tran peak max i(Vprobe)"
     else:
@@ -44,18 +48,29 @@ def circuit(plant, cap, profile, result, local):
             if result["status"] == "input_limit"
             else f"v(tp3)={r.MIN_TP3} fall=1"
         )
-        measures = f".meas tran reached when {condition}"
+        # ngspice prints WHEN to six significant digits. 37.009958 s
+        # rounded to 37.0100 s lands in the wrong work interval. Measure
+        # relative to the model step so the edge check retains precision.
+        offset = f"Boffset offset 0 V=time-{start:.6f}"
+        save = "v(offset)"
+        measures = f".meas tran offset_s find v(offset) when {condition}"
         if local and result["status"] == "input_management":
             # Only used when the bypass network prevents this crossing.
-            start = result["completed_ms"] / 1000
             measures += f"\n.meas tran atstep min v(tp3) from={start} to={start+.001}"
-    return f"""Rev C 3V3 load demand, no battery, no post-limit device model
-.option reltol=1e-6 abstol=1e-10 vntol=1e-7 method=gear
-Vsource j1 0 {plant.j1}
-R38 j1 fan {r.R38}
+    # For source removal, open D1 completely. The isolated reservoir
+    # and output bypasses still supply the downstream load.
+    source = ""
+    if plant.limit_ma:
+        source = f"""Vsource lead 0 {plant.j1}
+{f"Rlead lead j1 {plant.source_ohm}" if plant.source_ohm else "Vlead lead j1 0"}
+R38 j1 fan {plant.shunt_ohm}
 Iaux fan 0 {r.AUX}
 Vdiode fan in {plant.diode}
 Bu2 in tp3 I=min({plant.limit_ma/1000},max(0,v(in,tp3)/{plant.u2_ohm}))
+{INPUT_CAPS if local else ""}"""
+    return f"""Rev D 3V3 load demand, no battery, no post-limit device model
+.option reltol=1e-6 abstol=1e-10 vntol=1e-7 method=gear
+{source}
 Ibias tp3 0 {r.BIAS}
 R20 tp3 a {plant.esr/2}
 C20 a mid {plant.farads*2}
@@ -64,11 +79,12 @@ C21 b 0 {plant.farads*2}
 Vprobe tp3 vin 0
 Rin vin raw {plant.u9_ohm}
 Breg raw sys V=max(0,v(raw)-{plant.regulation})
-{LOCAL if local else ""}
+{OUTPUT_CAPS if local else ""}
 {waveform(profile)}
 Bload sys 0 I=v(n{len(profile)-1})*{r.VOUT}/{plant.efficiency}/max(2,v(sys))
 .ic v(a)={cap} v(mid)={cap/2} v(b)={cap/2}
-.save v(tp3) v(sys) i(Vprobe)
+{offset}
+.save v(tp3) v(sys) i(Vprobe) {save}
 .tran 250u {seconds} 0 250u
 {measures}
 .end
@@ -79,11 +95,11 @@ def measures(result, local):
     if result["status"] == "complete":
         return {"lowest", "peak"}
     if local and result["status"] == "input_management":
-        return {"reached", "atstep"}
-    return {"reached"}
+        return {"offset_s", "atstep"}
+    return {"offset_s"}
 
 
-def check(result, got, local):
+def check(result, got, local, period_s=0.1):
     """Match the base model to 1 ms. Resolve bypass-induced delays by pulse."""
     if result["status"] == "complete":
         expected = {"lowest": result["min_tp3_v"], "peak": result["peak_u9_ma"] / 1000}
@@ -105,7 +121,7 @@ def check(result, got, local):
         local
         and result["status"] == "input_management"
         and r.MIN_TP3 <= got["atstep"] < r.MIN_TP3 + 0.002
-        and abs(delta - 0.1) <= 0.002
+        and abs(delta - period_s) <= 0.002
     )
     # Only the basic deck has the exact same elements. With bypass,
     # require a crossing in the same 10 ms load interval or the explicitly
@@ -119,21 +135,25 @@ def check(result, got, local):
     yield "reached", start, actual, int(delayed)
 
 
-def compare(name, plant, plan):
+def compare(name, plant, plan, lost=False):
     _, cap = plant.cold_start()
-    wait, profile = r.PLANS[plan]
+    wait, profile = (True, ((100, r.WAIT_MA),)) if plan == "inhibited" else r.PLANS[plan]
     if wait:
-        ready = r.qualify(plant, cap, 10)
+        ready = r.qualify(plant, cap, 1 if lost else 10)
         if ready is None:
             raise ValueError(f"{name}: cannot qualify this source")
         _, cap = ready
+    if lost:
+        plant = replace(plant, j1=0, limit_ma=0)
     result = r.replay(plant, cap, profile, step_ms=1)
     for local in (False, True):
         path = OUTPUT / f"{name}-{'bypass' if local else 'basic'}.cir"
         deck = circuit(plant, cap, profile, result, local)
         path.write_text(deck)
         measurements = measure(deck, measures(result, local))
-        for row in check(result, measurements, local):
+        if "offset_s" in measurements:
+            measurements["reached"] = result["completed_ms"] / 1000 + measurements.pop("offset_s")
+        for row in check(result, measurements, local, sum(t for t, _ in profile) / 1000):
             yield name, local, result["status"], *row
 
 
@@ -153,6 +173,8 @@ def main():
         regulation=4.50,
     )
     cases = (
+        ("loss_quiet", weak, "inhibited", True),
+        ("loss_busy", weak, "spaced", True),
         ("cold", weak, "immediate"),
         ("overlap", weak, "overlap"),
         ("split", weak, "split"),
@@ -160,6 +182,9 @@ def main():
         ("paced", weak, "paced"),
         ("idle80", weak, "idle80"),
         ("long_tx", weak, "long_tx"),
+        ("combined", weak, "combined"),
+        ("spaced", weak, "spaced"),
+        ("resistive", replace(weak, j1=5, source_ohm=1.25), "spaced"),
     )
     rows = [row for case in cases for row in compare(*case)]
     with (OUTPUT / "comparison.csv").open("w", newline="") as f:

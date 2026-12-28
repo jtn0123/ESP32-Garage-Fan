@@ -1,9 +1,11 @@
-# Garage fan controller • Rev C
+# Garage fan controller • Rev D
 
 **Prototype. Hold the board order until the display and fan checks below pass.**
 Build the first sample without a battery. Leave J6 and J7 empty. The running
 controller in this repository is a Feather S2. Neither Feather image can be
 used on this ESP32-S3 board. There is no approved live S3 firmware yet.
+The [Rev D power logger](commissioning/power_logger/README.md) is a
+separate diagnostic for an empty, inhibited bench fixture.
 
 **J1 is a powered fan connection. Never plug the fan cable into a computer.**
 Use J2, the USB-C port, for service. Stop the fan and disconnect J1 before
@@ -15,7 +17,7 @@ Use a fresh [bench record](bench_record.md) for measurements on each unit.
 The [simulation notes](studies/README.md) explain which loads and dimensions
 to check first. All results there are predictions for the fixture.
 
-![Rev C case, display, controls, cable tongues and warning](case/case_closed.png)
+![Rev D case, display, controls, cable tongues and warning](case/case_closed.png)
 
 ## Before ordering
 
@@ -63,8 +65,8 @@ Use these three files from the **same** build after the checks above.
 | File | Expected contents |
 | --- | --- |
 | [Gerbers and drills](fab/fan_controller_gerbers.zip) | 69 × 61.5 mm, four copper layers, both masks, paste and legend, rounded profile, separate plated and non-plated drills |
-| [Assembly BOM](fab/bom_jlcpcb.csv) | 46 catalog numbers. C20, C21, J4, J5, J6 and J7 excluded |
-| [Placement list](fab/cpl_jlcpcb.csv) | 113 top-side placements, including the J1 through-hole socket |
+| [Assembly BOM](fab/bom_jlcpcb.csv) | 48 catalog numbers. C20, C21, J4, J5, J6 and J7 excluded |
+| [Placement list](fab/cpl_jlcpcb.csv) | 117 top-side placements, including the J1 through-hole socket |
 
 Use 1.6 mm FR-4 and ENIG. Keep the stack order F.Cu / continuous In1 GND /
 In2 3V3 / B.Cu. Give the factory the 0.20 mm traces and 0.25 mm nominal
@@ -96,10 +98,15 @@ Some component references are on the reverse under their matching footprints.
   The placement datum is the pad array, offset from the module centre.
   Check every pad, the copper keepout and the two header rows. Review
   [mounting and radio clearance](#mounting-and-radio-clearance) before choosing a back.
-- Check pin 1 on U1–U14, especially U6, U9, U10 and U14. U11 must be
+- Check pin 1 on U1–U15, especially U6, U9, U10, U14 and U15. U11 must be
   **TPS22917L** with active-low enable. Check Q1–Q3, D1/D2 bands and D3/D5
   orientation. Verify the LED common anode and colour order. J1, J2 and
   J3 open towards the cable edge.
+- Verify U15 is the [INA219BIDCNR](https://jlcpcb.com/partdetail/TexasInstruments-INA219BIDCNR/C962069)
+  at 270° in the placement file. With J1 at the bottom of the front view,
+  pin 1 sits at lower left. Verify the separate sense tracks from the two
+  R38 pads to R53/R54, both 10 Ω, and the local 100 nF C33. See the
+  [input monitor](../../docs/PCB_DESIGN_BRIEF.md#cable-power-monitor).
 - For L1 (C5120871), confirm two **1.70 × 3.70 mm** lands with a **1.00 mm**
   gap on the copper and stencil proof. The [two Cenker drawings](../../docs/PCB_DESIGN_BRIEF.md#evidence-and-physical-acceptance)
   agree on the 2.70 mm spacing but differ in land width. Use the A6 pattern.
@@ -399,7 +406,7 @@ checks only decode generated PNG files. From this directory run
 
 - `build.sh` makes an inspection copy under `build/placement`. It leaves the
   tracked routed board alone. `route.sh` regenerates the schematic and
-  placement and applies the [reviewed routing session](routing/rev_c.ses).
+  placement and applies the [reviewed routing session](routing/rev_d.ses).
   The generator uses stable object IDs and widens supply traces in the
   order listed in [layout.py](tools/layout.py). Replaying this session
   with the pinned tools should reproduce the board byte for byte.
@@ -439,5 +446,5 @@ checks only decode generated PNG files. From this directory run
   The same test injects incorrect assembly rows, missing and shifted
   stencil and mask openings, extra rear paste, bad ERC/DRC results,
   missing models, a rotated U14, a wrong Gerber revision, a stale ZIP,
-  export errors and a partial publication failure.
+  a load on a sense track, export errors and a partial publication failure.
   These tests never flash the Feather.

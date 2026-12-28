@@ -165,8 +165,18 @@ def check_order():
     )
 
 
-def usb(pads, reference):
+def usb(pads, reference, front_ground):
     """All four travel paths include the centre span of the series part."""
+    # Keep the entire straight section used in the impedance sweep intact.
+    # A via beside the pair can cut into the modeled grounds even if the
+    # plane still covers the individual traces and KiCad reports no error.
+    x, y = L.OX + L.LEFT + 56.925, -L.OY - L.TOP
+    require(reference.covers(box(x - 1, y - 42.5, x + 1, y - 34.5)), "USB model ground gap")
+    for left, right in ((-1, -0.576), (0.576, 1)):
+        require(
+            front_ground.covers(box(x + left, y - 42.5, x + right, y - 34.5)),
+            "USB model side pour gap",
+        )
     tracks = json.loads((BUILD / "tracks.json").read_text())
     lengths = collections.defaultdict(list)
     for leg, ref in (("DM", "R36"), ("DP", "R37")):
@@ -279,6 +289,34 @@ def check_apertures():
     return layers[".gts"], layers[".gtp"]
 
 
+def check_pickups(pads, front, plated):
+    """Virtually cut each 0.2 mm tap in the front artwork beside its 0402.
+
+    The sense land must then be alone, without any load pad or plated hole.
+    Ordinary net continuity would still pass if D1 or J1 used the pickup.
+    """
+    locations = {(r, p): Point(x, y) for r, p, _, x, y, _, _, layers, *_ in pads if 0 in layers}
+    for pin, tap in (("1", "R53"), ("2", "R54")):
+        a, b = locations["R38", pin], locations[tap, "1"]
+        require(a.y == b.y and b.x > a.x, f"Recheck R38 pickup geometry at {tap}")
+        # Cut 60 um before the edge of the 0.64 mm wide sense land.
+        x = b.x - 0.38
+        slot = box(x - 0.02, b.y - 0.35, x + 0.02, b.y + 0.35)
+        island = next(c for c in front if c.covers(b))
+        require(
+            island.covers(a) and abs(island.intersection(slot).area - 0.04 * 0.2) < 1e-5,
+            f"Missing direct sense connection to {tap}",
+        )
+        stub = next(c for c in sh.get_parts(island.difference(slot)) if c.covers(b))
+        require(
+            stub.area < 0.4
+            and not any(stub.intersects(hole) for hole in plated)
+            and {k for k, pt in locations.items() if stub.covers(pt)} == {(tap, "1")},
+            f"Load connected through {tap} pickup",
+        )
+    print("Verified separate R38 sense pickups on the front copper.")
+
+
 def check_copper():
     pads = json.loads((BUILD / "pads.json").read_text())
     expected = netlist()
@@ -349,7 +387,12 @@ def check_copper():
         d = min(a.distance(b) for k, a in enumerate(openings) for b in openings[:k])
         require(d >= minimum - 1e-5, f"{name} separation {d}")
         print(f"Minimum {name} spacing {d:.3f} mm")
-    usb(pads, sh.union_all([zones[i][j] for i, j in seen["/GND"] if i == 1]))
+    check_pickups(pads, zones[0], pth)
+    usb(
+        pads,
+        sh.union_all([zones[i][j] for i, j in seen["/GND"] if i == 1]),
+        sh.union_all([zones[i][j] for i, j in seen["/GND"] if i == 0]),
+    )
 
 
 if __name__ == "__main__":

@@ -48,14 +48,18 @@ class PowerTest(unittest.TestCase):
         self.assertEqual(cases["paced"]["mean_load_ma"], cases["quiet_overlap"]["mean_load_ma"])
         self.assertEqual(cases["quiet_overlap"]["status"], "input_limit")
         self.assertEqual(cases["immediate"]["completed_ms"], 0)
-        self.assertEqual(cases["split"]["completed_ms"], 4000)
+        self.assertEqual(cases["split"]["completed_ms"], 3800)
         self.assertEqual(cases["idle80"]["status"], "input_management")
         self.assertIsNone(cases["idle80"]["min_tp3_v"])
-        self.assertEqual(cases["long_tx"]["completed_ms"], 3110)
+        self.assertEqual(cases["long_tx"]["completed_ms"], 3010)
+        self.assertEqual(cases["combined"]["completed_ms"], 2400)
+        self.assertEqual(cases["spaced"]["period_ms"], 200)
+        self.assertEqual(cases["spaced"]["mean_load_ma"], 118.5)
+        self.assertEqual(cases["spaced"]["completed_ms"], 120000)
         paced = cases["paced"]
         self.assertEqual(paced["completed_ms"], 120000)
-        self.assertAlmostEqual(paced["min_tp3_v"], 3.88975, places=4)
-        self.assertAlmostEqual(paced["peak_u9_ma"], 410.052, places=2)
+        self.assertAlmostEqual(paced["min_tp3_v"], 3.88551, places=4)
+        self.assertAlmostEqual(paced["peak_u9_ma"], 411.720, places=2)
         self.assertLess(abs(paced["last_second_mv"]), 0.001)
 
     def test_step_and_boundary(self):

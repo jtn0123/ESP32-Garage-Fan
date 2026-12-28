@@ -5,9 +5,10 @@ cd "$(dirname "$0")/.."
 d=$(mktemp -d "${TMPDIR:-/tmp}/fan-commission.XXXXXX")
 trap 'rm -rf "$d"' EXIT
 cxx=${CXX:-c++}
-for name in commissioning charge_timing fan_timing; do
+python3 studies/field_history.py --spans > "$d/retained"
+for name in commissioning charge_timing fan_timing power_monitor; do
     "$cxx" -std=c++17 -Wall -Werror -Wextra "tests/$name.cpp" -o "$d/$name"
-    "$d/$name"
+    "$d/$name" < "$d/retained"
 done
 
 # The ESP32 Arduino build supplies the IDF target through sdkconfig.h.
@@ -28,6 +29,8 @@ for target in ESP32S2 ESP32S3 ESP32 UNKNOWN; do
 done
 python3 tests/board_contract.py
 python3 tests/performance.py
+"$d/power_monitor" --synthetic > "$d/trace.csv"
+python3 tests/power_data.py "$d/trace.csv"
 if [ "${1:-}" != "--logic-only" ]; then
     python3 tests/reports.py
 fi

@@ -1,4 +1,4 @@
-# Rev C prototype bench record
+# Rev D prototype bench record
 
 Copy this page for each prototype. Every empty box means **untested**.
 Record the measured range, instrument or trace, and result. Stop at the
@@ -47,6 +47,22 @@ individual can voltages. Use isolated differential measurements there.
 - [ ] On the current-limited J1 fixture, with J2, J6 and J7 empty, capture the first rise of TP10 together with TP3, TP13 and TP2. Record the minimum TP3 during the 3V3 ramp, ramp time, inrush and any retries or charger flags. Repeat from empty and partially charged reservoirs.
 - [ ] With the outputs inhibited, repeat with sensors, Wing and storage for at least two minutes per profile. Compare overlapping and separated bursts. Measure total 3V3 current, longest radio burst, quiet current, lowest TP3, drift and response to OFF. Verify recovery during refresh, interrupted writes and updates. Record trace references, resets and bus recovery.
 - [ ] Low-cost print checked with all cables attached. Record base, material, standoff and screw measurements. Verify six free buttons, rods, pane, card access, sensor fasteners, cable tags, flush magnets and retention.
+
+## Cable power measurements
+
+Use the [dedicated S3 logger](commissioning/power_logger/README.md) on
+the J1 fixture. Leave J2, J3, J6 and J7 empty. Keep the actual fan off
+the fixture. Retain the unedited captures locally.
+
+- [ ] Check separate R38 pickups, polarity and solder joints. Record the four-wire resistance, zero-current offset, instruments, uncertainty and temperature.
+- [ ] Confirm U15 at 0x40 and U9 at 0x6A. Verify charger inhibit, disarmed latch and inactive output. Capture UART boot flags. Check logger timing, error rows and missing samples.
+- [ ] Record simultaneous scope peaks before boot and through a reconnect. Independently verify current and both R38 voltages at steady loads, plus calibrated TP3. Compare the filtered GPIO1 reading with U15 on steady loads. Account for the raw input branches. Document clipping and any power cycling.
+- [ ] Keep one source and cable fixed for each fit. Check residuals, simulated current coverage, minimum J1, TP4 and TP3 against a second run. Retain the full uncertainty sweep if the fit fails or requires extrapolation.
+- [ ] On a separate instrumented load trial, compare 100 and 200 ms spacing of optional bursts. Measure actual 3V3 current and OFF latency. Check inhibited recovery after both short and sustained losses. Never replay a stored run request.
+
+| Source and cable | R38 Ω and offset µV | Reference and logger error | CSV and model report | Independent result |
+| --- | --- | --- | --- | --- |
+| | | | | |
 
 ## Before connecting a fan
 
