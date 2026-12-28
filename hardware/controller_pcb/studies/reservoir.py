@@ -205,9 +205,10 @@ class Plant:
         # Heun integration. The derivative is positive when charging.
         first = self.operating_point(cap, load_ma)
         rate = (first.source - first.demand - BIAS) / self.farads
-        end = self.operating_point(cap + dt * rate, load_ma)
-        cap += 0.5 * dt * (rate + (end.source - end.demand - BIAS) / self.farads)
-        return cap, first, end
+        trial = self.operating_point(cap + dt * rate, load_ma)
+        cap += 0.5 * dt * (rate + (trial.source - trial.demand - BIAS) / self.farads)
+        # Check limits at the corrected state before the next load transition.
+        return cap, first, self.operating_point(cap, load_ma)
 
 
 def required_current(power, voltage, resistance, regulation):

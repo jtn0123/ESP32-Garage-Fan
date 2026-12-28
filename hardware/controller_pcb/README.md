@@ -428,7 +428,10 @@ checks only decode generated PNG files. From this directory run
   source and exports. Keep old order and print files outside `fab/` and
   `case/`. The release stops if it finds an unexpected export there.
 - The checker reconstructs the nets from the actual zipped copper, masks,
-  paste and drills. It matches every mask and stencil flash on both faces
+  paste and drills. The 13 filenames must agree with the exported layer,
+  polarity and plating declarations. Every plated hole and slot needs at
+  least 0.10 mm of copper all the way around it on each of the four layers.
+  The checker matches every mask and stencil flash on both faces
   to KiCad pad outlines, including the unnumbered thermal windows. It checks
   each BOM value, footprint, catalogue code and reference against the design
   and each placement against its corrected centre, angle and side.
@@ -439,7 +442,10 @@ checks only decode generated PNG files. From this directory run
   local bed datum. After that vertical shift, the checker compares each STL
   with the corresponding STEP surface in both directions. Vertices, edge
   midpoints and triangle centres must match within 0.02 mm. This is a
-  digital export check. It does not predict printer accuracy.
+  digital export check. It does not predict printer accuracy. The holder
+  STEP check also probes the two magnet floors and openings, the screw
+  holes and surrounding posts, and the slots, recesses and bridges for
+  both cable ties.
   Treat the models as mechanical envelopes. They omit details such as
   individual switch springs, flexible wires and solder fillets.
 - With ngspice installed, run `uv run --no-project --python 3.12 --with-requirements tools/requirements.txt python tests/power.py`.
@@ -448,7 +454,8 @@ checks only decode generated PNG files. From this directory run
   Run `python3 tests/release_failures.py` in the CAD environment to replay
   the saved route in a private copy and require an exact board match.
   The same test injects incorrect assembly rows, missing and shifted
-  stencil and mask openings, extra rear paste, bad ERC/DRC results,
+  stencil and mask openings, extra rear paste, thin copper rings, incorrect
+  layer and drill labels, damaged sensor mounts, bad ERC/DRC results,
   missing models, a rotated U14, a wrong Gerber revision, a stale ZIP,
   a load on a sense track, mirrored and shifted prints, export errors
   and a partial publication failure.

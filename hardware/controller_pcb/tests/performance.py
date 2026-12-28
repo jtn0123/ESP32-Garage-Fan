@@ -69,6 +69,20 @@ class PowerTest(unittest.TestCase):
         self.assertAlmostEqual(paced["peak_u9_ma"], 411.720, places=2)
         self.assertLess(abs(paced["last_second_mv"]), 0.001)
 
+    def test_boundary_at_end_of_burst(self):
+        # At 10 ms the predictor is 6 µV above the limit. The corrected
+        # voltage is below it, then the current falls and the rail recovers.
+        plant = r.Plant()
+        cap = 3.960489
+        profile = ((10, 371), (90, 61))
+        corrected, _, end = plant.step(cap, 371, 0.01)
+        self.assertEqual(end, plant.operating_point(corrected, 371))
+        self.assertLess(end.reservoir, r.MIN_TP3)
+        for step in (10, 1):
+            result = r.replay(plant, cap, profile, duration=1, step_ms=step)
+            self.assertEqual(result["status"], "input_management")
+            self.assertEqual(result["completed_ms"], 10 - step)
+
     def test_step_and_boundary(self):
         p = r.Plant()
         _, cold = p.cold_start()

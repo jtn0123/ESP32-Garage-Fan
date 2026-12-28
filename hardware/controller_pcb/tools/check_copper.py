@@ -18,6 +18,7 @@ from gerbonara.excellon import ExcellonFile
 from gerbonara.graphic_objects import Flash
 from gerbonara.rs274x import GerberFile
 from gerbonara.utils import MM
+import kit_manifest
 import layout as L
 import networkx as nx
 from sexpr import find, first, parse
@@ -109,24 +110,34 @@ def placement_mm(value):
     return float(value.removesuffix("mm"))
 
 
-def check_order():
-    names = {p.name for p in PLOTS.iterdir()}
-    with zipfile.ZipFile(FAB / "fan_controller_gerbers.zip") as archive:
+def check_header(name, data):
+    function, polarity = kit_manifest.PLOTS[name.removeprefix("fan_controller-")]
+    drill = name.endswith(".drl")
+    prefix, end = ("; #@! TF.", "") if drill else ("G04 #@! TF.", "*")
+    lines = [line.decode("ascii") for line in data.splitlines() if b"TF." in line]
+    for key, value in (("FileFunction", function), ("FilePolarity", polarity)):
+        found = [line for line in lines if f"TF.{key}," in line]
+        expected = [] if value is None else [f"{prefix}{key},{value}{end}"]
+        require(found == expected, f"Wrong {key} in {name}")
+    if not drill:
+        header = [line for line in lines if "TF.ProjectId," in line]
         require(
-            len(archive.namelist()) == 13 and set(archive.namelist()) == names,
-            "Wrong order ZIP contents",
+            len(header) == 1
+            and header[0].startswith("G04 #@! TF.ProjectId,fan_controller,")
+            and header[0].endswith(f",{L.REV}*"),
+            f"Wrong board revision in {name}",
         )
+
+
+def check_order():
+    names = {"fan_controller-" + name for name in kit_manifest.PLOTS}
+    require({p.name for p in PLOTS.iterdir()} == names, "Unexpected order files")
+    with zipfile.ZipFile(FAB / "fan_controller_gerbers.zip") as archive:
+        require(sorted(archive.namelist()) == sorted(names), "Wrong order ZIP contents")
         for name in names:
             data = archive.read(name)
             require(data == (PLOTS / name).read_bytes(), f"Stale ZIP member {name}")
-            if not name.endswith(".drl"):
-                header = [line for line in data[:1024].splitlines() if b"TF.ProjectId," in line]
-                require(
-                    len(header) == 1
-                    and header[0].startswith(b"G04 #@! TF.ProjectId,fan_controller,")
-                    and header[0].endswith(f",{L.REV}*".encode()),
-                    f"Wrong board revision in {name}",
-                )
+            check_header(name, data)
     fitted, hand = gen_fab.fitted()
     parts = {p["ref"]: p["lcsc"] for p in fitted}
     require(
@@ -327,6 +338,22 @@ def check_pickups(pads, front, plated):
     print("Verified separate R38 sense pickups on the front copper.")
 
 
+def plated_connections(islands, index, holes, suffix):
+    """Check the entire drilled contour, including slot ends and internal cutouts."""
+    boundaries = {}
+    for k, hole in enumerate(holes):
+        hits = index.query(hole, predicate="intersects")
+        require(len(hits) == 1, f"Plated hole {k} disconnected or split on {suffix}")
+        j = int(hits[0])
+        require(islands[j].covers(hole), f"Plated hole {k} lacks annulus on {suffix}")
+        if j not in boundaries:
+            boundaries[j] = islands[j].boundary
+        width = boundaries[j].distance(hole)
+        # Apply the project's 0.10 mm via rule to every plated opening on Rev D.
+        require(width >= 0.10, f"Thin annulus on {suffix} at hole {k}: {width:.4f} mm")
+        yield k, j, width
+
+
 def check_copper():
     pads = json.loads((BUILD / "pads.json").read_text())
     expected = netlist()
@@ -343,7 +370,7 @@ def check_copper():
         L.CORNER, quad_segs=128
     )
     check_outline(edge)
-    edge_min = math.inf
+    edge_min = ring_min = math.inf
     x0, y0, x1, y1 = L.ANTENNA_KEEPOUT
     antenna = box(L.OX + x0, -L.OY - y1, L.OX + x1, -L.OY - y0)
     for i, suffix in enumerate(LAYERS):
@@ -359,10 +386,9 @@ def check_copper():
         islands = list(sh.get_parts(copper))
         zones.append(islands)
         index = sh.STRtree(islands)
-        for k, hole in enumerate(pth):
-            (j,) = index.query(hole, predicate="intersects")
-            require(islands[j].covers(hole), f"Plated hole {k} lacks annulus on {suffix}")
-            graph.add_edge((i, int(j)), ("barrel", k))
+        for k, j, width in plated_connections(islands, index, pth, suffix):
+            ring_min = min(ring_min, width)
+            graph.add_edge((i, j), ("barrel", k))
         for ref, pin, net, x, y, w, h, layers, stencil, expose in pads:
             if not pin or i not in layers:
                 continue
@@ -387,6 +413,7 @@ def check_copper():
         seen[name] = connected
     require(set(expected) == set().union(*claims.values()), "Missing schematic terminals")
     require(set(expected.values()) == set(seen), "Missing nets")
+    print(f"Minimum plated-hole annulus {ring_min:.3f} mm")
     print(f"Verified order outline and drill sizes. Closest copper to edge {edge_min:.3f} mm.")
     print(
         f"{len(seen)} nets, {len(expected)} logical pins, {len(pth)} plated and "
