@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 d=$(mktemp -d "${TMPDIR:-/tmp}/fan-commission.XXXXXX")
 trap 'rm -rf "$d"' EXIT
 cxx=${CXX:-c++}
-for name in commissioning charge_timing; do
+for name in commissioning charge_timing fan_timing; do
     "$cxx" -std=c++17 -Wall -Werror -Wextra "tests/$name.cpp" -o "$d/$name"
     "$d/$name"
 done

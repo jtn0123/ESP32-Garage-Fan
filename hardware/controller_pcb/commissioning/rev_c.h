@@ -214,10 +214,14 @@ class Charger {
 
 // Fan gate for commissioning. Operation requires a new button edge after
 // each dropout, service session, fault or boot. No retained command replay.
+// IO must bound every operation. power_interrupted() consumes a latched
+// loss indication from the fixture, independent of TP9 and the filtered ADC.
 template <typename IO>
 class Fan {
  public:
   explicit Fan(IO& io) : io_(io) {}
+  Fan(const Fan&) = delete;  // Qualification belongs to one owner of the physical gate.
+  Fan& operator=(const Fan&) = delete;
   void reset() {
     // Clear before touching the clock or PWM. A high TP9 is unarmed.
     io_.hold(false);
@@ -226,67 +230,73 @@ class Fan {
     qualifying_ = released_ = armed_ = false;
   }
   bool poll(const Sample& s, bool arm_button, bool run_requested) {
-    uint32_t now = io_.now();
     if (!run_requested || !s.measurements_ok || !s.watchdog_proven || !s.rails_stable ||
-        s.usb_attached || s.maintenance || now - s.at_ms > kMaxSampleMs || s.fan_mv < 4500 ||
-        s.fan_mv > 5250 || io_.power_interrupted() ||
-        (qualifying_ && now - prev_ > kMaxServiceGapMs)) {
-      reset();
-      return false;
-    }
-    prev_ = now;
+        s.usb_attached || s.maintenance || s.fan_mv < 4500 || s.fan_mv > 5250 ||
+        io_.power_interrupted())
+      return reject();
+    const uint32_t now = io_.now();
+    if (!timely(s, now))
+      return reject();
     if (!qualifying_) {
       reset();
       qualifying_ = true;
-      start_ = now;
-    }
-    if (armed_) {
-      // A sub-poll dropout asynchronously clears U14. No ADC sample
-      // or interrupt is required for the physical AND to switch off.
-      if (!io_.unarmed())
-        return true;
-      reset();
+      start_ = prev_ = now;
       return false;
     }
-    if (now - start_ < 3000)
-      return false;
-    if (!arm_button) {
+    if (armed_)
+      return confirm(s);
+
+    const bool stable = now - start_ >= 3000;
+    if (stable && !arm_button)
       released_ = true;
+    if (!stable || !arm_button || !released_) {
+      prev_ = now;
       return false;
     }
-    if (!released_)
-      return false;
-    // Require /Q high before and low after a single explicit edge.
-    // The wait times are fixture minima. Increase if settling needs it.
-    if (!off_and_ready(s) || !io_.unarmed()) {
-      reset();
-      return false;
-    }
+
+    // Keep the previous poll's deadline through the entire pulse sequence.
+    // Check after reading /Q and PWM, before the only edge that can arm U14.
+    if (!ready_for_edge(s))
+      return reject();
     io_.hold(true);
     io_.wait_us(50);
-    if (!io_.unarmed() || !off_and_ready(s)) {
-      reset();
-      return false;
-    }
+    if (!ready_for_edge(s))
+      return reject();
     io_.clock_arm(true);
     io_.wait_us(10);
     io_.clock_arm(false);
+    if (io_.power_interrupted() || !timely(s, io_.now()))
+      return reject();
     io_.wait_us(50);
-    if (io_.unarmed() || !off_and_ready(s)) {
-      reset();
-      return false;
-    }
-    armed_ = true;
-    return true;
+    return confirm(s);
   }
 
  private:
   IO& io_;
   bool qualifying_ = false, released_ = false, armed_ = false;
-  bool off_and_ready(const Sample& s) {
-    return io_.pwm_off_verified() && !io_.power_interrupted() &&
-           io_.now() - s.at_ms <= kMaxSampleMs;
-  }
   uint32_t start_ = 0, prev_ = 0;
+
+  bool timely(const Sample& s, uint32_t now) const {
+    return now - s.at_ms < kMaxSampleMs && (!qualifying_ || now - prev_ < kMaxServiceGapMs);
+  }
+  bool ready_for_edge(const Sample& s) {
+    return io_.unarmed() && io_.pwm_off_verified() && !io_.power_interrupted() &&
+           timely(s, io_.now());
+  }
+  bool confirm(const Sample& s) {
+    // Once running, a sub-poll dropout clears U14 even if the ADC misses it.
+    if (io_.unarmed() || (!armed_ && !io_.pwm_off_verified()) || io_.power_interrupted())
+      return reject();
+    const uint32_t now = io_.now();
+    if (!timely(s, now))
+      return reject();
+    prev_ = now;
+    armed_ = true;
+    return true;
+  }
+  bool reject() {
+    reset();
+    return false;
+  }
 };
 }  // namespace rev_c
