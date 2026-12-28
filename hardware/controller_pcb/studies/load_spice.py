@@ -2,6 +2,7 @@
 
 import csv
 from dataclasses import replace
+import math
 
 import reservoir as r
 from spice import measure
@@ -106,7 +107,8 @@ def check(result, got, local, period_s=0.1):
         if expected.keys() != got.keys():
             raise ValueError("Missing or unexpected ngspice measurement")
         for key, value in expected.items():
-            if not abs(got[key] - value) <= 0.001:
+            error = abs(got[key] - value)
+            if not math.isfinite(error) or error > 0.001:
                 raise ValueError(f"{key}: {got[key]} vs {value}")
             yield key, value, got[key], 0
         return

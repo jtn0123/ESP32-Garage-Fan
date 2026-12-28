@@ -105,7 +105,8 @@ def check_board():
         ("U9", "C44639442", {"IN": "V_RES", "SYS": "V_SYS", "BAT": "VBAT"}),
         ("U3", "C15483", {"VIN": "V_SYS", "VOUT": "+3V3"}),
     ):
-        if parts[ref]["lcsc"] != code or not rails.items() <= parts[ref]["nets"].items():
+        part = parts[ref]
+        if part["lcsc"] != code or any(part["nets"].get(pin) != net for pin, net in rails.items()):
             raise ValueError(f"Revisit power path at {ref}")
 
 
@@ -272,18 +273,22 @@ def replay(plant, cap, profile, duration=DURATION, step_ms=10):
         reason = boundary(plant, low, peak)
         if reason:
             # Discard the step that crossed a boundary. No post-limit estimates.
-            return dict(
-                status=reason, completed_ms=ms, min_tp3_v=None, peak_u9_ma=None, last_second_mv=None
-            )
-    return dict(
-        status="complete",
-        completed_ms=duration * 1000,
-        min_tp3_v=low,
-        min_feed_a=feed_min + local,
-        max_feed_a=feed_max + local,
-        peak_u9_ma=1000 * peak,
-        last_second_mv=1000 * (cap - prev),
-    )
+            return {
+                "status": reason,
+                "completed_ms": ms,
+                "min_tp3_v": None,
+                "peak_u9_ma": None,
+                "last_second_mv": None,
+            }
+    return {
+        "status": "complete",
+        "completed_ms": duration * 1000,
+        "min_tp3_v": low,
+        "min_feed_a": feed_min + local,
+        "max_feed_a": feed_max + local,
+        "peak_u9_ma": 1000 * peak,
+        "last_second_mv": 1000 * (cap - prev),
+    }
 
 
 def corners(voltages=(4.75, 5.0, 5.25)):

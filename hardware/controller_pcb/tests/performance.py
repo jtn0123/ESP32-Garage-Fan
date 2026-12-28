@@ -17,6 +17,13 @@ import spice
 
 
 class PowerTest(unittest.TestCase):
+    def test_reject_swapped_sense_inputs(self):
+        monitor = next(p for p in r.PARTS if p["ref"] == "U15")
+        # The I2C pins stay connected, so neither map is a subset of the other.
+        with patch.dict(monitor["nets"], {"1": "J1_MINUS", "2": "J1_PLUS"}):
+            with self.assertRaisesRegex(ValueError, "U15"):
+                r.check_board()
+
     def test_board_and_energy(self):
         r.check_board()
         plants = set(r.corners())
@@ -93,6 +100,15 @@ class ComparisonTest(unittest.TestCase):
                 spice.measure("test", {"peak"})
             batch.return_value = CompletedProcess([], 0, "peak = 4.1e-1 at= 1.2", "")
             self.assertEqual(spice.measure("test", {"peak"}), {"peak": 0.41})
+
+    def test_extrema_must_be_finite_and_close(self):
+        result = {"status": "complete", "min_tp3_v": 4, "peak_u9_ma": 410}
+        valid = {"lowest": 4.0009, "peak": 0.4095}
+        self.assertEqual(len(list(load_spice.check(result, valid, False))), 2)
+        for name in valid:
+            for bad in (math.nan, math.inf, -math.inf, valid[name] + 0.003):
+                with self.subTest(name=name, bad=bad), self.assertRaisesRegex(ValueError, name):
+                    list(load_spice.check(result, valid | {name: bad}, False))
 
     def test_crossing_phase(self):
         result = {"completed_ms": 13309, "status": "input_management"}

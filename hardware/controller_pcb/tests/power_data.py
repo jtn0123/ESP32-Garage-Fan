@@ -74,9 +74,27 @@ class TraceTest(unittest.TestCase):
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 trace.read(stream(bad))
-        for shunt, uv in ((0, 0), (1.1, 0), (float("nan"), 0), (1, float("inf"))):
+        for shunt, uv in (
+            (0, 0),
+            (1.1, 0),
+            (float("nan"), 0),
+            (1, float("inf")),
+            (1, float("nan")),
+            (1, -5001),
+            (1, 5001),
+        ):
             with self.assertRaises(ValueError):
                 trace.read(stream(VALID), shunt, uv)
+
+    def test_capture_boundaries(self):
+        for elapsed, gaps in ((19999, 1), (20000, 0), (30000, 0), (30001, 1)):
+            second = f"1,{4294967300 + elapsed}," + VALID.split(",", 2)[2]
+            with self.subTest(elapsed=elapsed):
+                _, stats = trace.read(stream(VALID, second))
+                self.assertEqual(stats["timing_gaps"], gaps)
+        for shunt, zero in ((0.99, -5000), (1.01, 5000)):
+            points, _ = trace.read(stream(VALID), shunt, zero)
+            self.assertAlmostEqual(points[0].amps, (200000 - zero) / 1e6 / shunt)
 
     def test_missing_first_samples(self):
         points, stats = trace.read(stream("3" + VALID[1:]))
@@ -229,6 +247,23 @@ class HistoryTest(unittest.TestCase):
             field.summarize(StringIO(truncated))
         with self.assertRaises(ValueError):
             field.summarize(stream(VALID))
+
+    def test_request_needs_valid_neighbors(self):
+        for before, after, requested in ((270, 330, True), (269, 330, False), (300, 331, False)):
+            rows = [(0, 2), (before, 0), (before + 300, 0), (before + 300 + after, 2)]
+            with self.subTest(before=before, after=after):
+                report = field.summarize(self.history(rows))
+                (event,) = report["repeated_zero_runs"]
+                self.assertEqual(event["requested_both_sides"], requested)
+                self.assertEqual(report["gaps"], 0 if requested else 1)
+        zeros = [(300, 0), (600, 0)]
+        for rows in (zeros, [(0, 2), *zeros], [*zeros, (900, 2)], [(0, ""), *zeros, (900, 2)]):
+            with self.subTest(rows=rows):
+                (event,) = field.summarize(self.history(rows))["repeated_zero_runs"]
+                self.assertFalse(event["requested_both_sides"])
+        idle = self.history([(0, 2), *zeros, (900, 2)]).getvalue().replace(",6,", ",0,", 1)
+        (event,) = field.summarize(StringIO(idle))["repeated_zero_runs"]
+        self.assertFalse(event["requested_both_sides"])
 
     def test_observations(self):
         summary = json.loads(field.FIXTURE.read_text())

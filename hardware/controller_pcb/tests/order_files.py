@@ -126,6 +126,36 @@ class OrderFiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Load connected through"):
                 order.check_pickups(pads, front, holes + [extra])
 
+    def test_usb_checks_intermediate_pads(self):
+        # The path still reaches J2 if the ESD protection pad misses the trace.
+        pads = json.loads((order.BUILD / "pads.json").read_text())
+        tracks = json.loads((order.BUILD / "tracks.json").read_text())
+        (esd,) = [p for p in pads if p[:2] == ["U7", "2"]]
+        esd[3] += 0.1
+        with self.assertRaisesRegex(ValueError, r"Unreachable USB pad U7\.2"):
+            order.usb_lengths(pads, tracks, order.layer(".g1"), "DM", "R36", "7")
+
+    def test_usb_contacts_and_return(self):
+        pads = json.loads((order.BUILD / "pads.json").read_text())
+        reference, front = order.layer(".g1"), order.layer(".gtl")
+        order.usb(pads, reference, front)
+        # Preserve both path lengths while swapping the terminal assignments.
+        # Counting two paths per side would miss the reversed polarity.
+        swapped = {"A6": "A7", "A7": "A6"}
+        for pad in pads:
+            if pad[0] == "J2" and pad[1] in swapped:
+                pad[1] = swapped[pad[1]]
+        with self.assertRaisesRegex(ValueError, "Wrong J2 contacts"):
+            order.usb(pads, reference, front)
+
+        x = order.L.OX + order.L.LEFT + 56.925
+        y = -order.L.OY - order.L.TOP - 40
+        gap = order.Point(x + 0.8, y).buffer(0.05)
+        with self.assertRaisesRegex(ValueError, "USB model ground gap"):
+            order.check_usb_ground(reference.difference(gap), front)
+        with self.assertRaisesRegex(ValueError, "USB model side pour gap"):
+            order.check_usb_ground(reference, front.difference(gap))
+
     def test_missing_or_shifted_windows(self):
         for ext, ref, pin in (".gtp", "U3", ""), (".gbs", "J6", "1"), (".gts", "J2", "B1"):
             with self.subTest(layer=ext):

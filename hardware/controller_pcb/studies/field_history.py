@@ -9,9 +9,11 @@ from collections import Counter
 import csv
 from dataclasses import replace
 from datetime import datetime
+from itertools import pairwise
 import json
 import math
 from pathlib import Path
+from typing import NamedTuple
 
 import reservoir as r
 
@@ -25,6 +27,21 @@ FIELDS = (
 )
 
 
+class Sample(NamedTuple):
+    time_s: int
+    kind: str
+    speed: int
+
+
+def meter_state(raw, line):
+    if raw == "":
+        return "missing"
+    watts = float(raw)
+    if not 0 <= watts < math.inf:
+        raise ValueError(f"Invalid wall power on line {line}")
+    return "zero" if watts == 0 else "positive"
+
+
 def samples(stream):
     reader = csv.DictReader(stream)
     if tuple(reader.fieldnames or ()) != FIELDS:
@@ -33,18 +50,43 @@ def samples(stream):
         if None in row or None in row.values():
             raise ValueError(f"Partial or extra S2 fields on line {reader.line_num}")
         t = datetime.fromisoformat(row["local_time"])
-        watts = None if row["whole_fan_at_wall_w"] == "" else float(row["whole_fan_at_wall_w"])
         speed = int(row["commanded_speed"])
-        if (
-            t.utcoffset() is None
-            or t.microsecond
-            or not 0 <= speed <= 12
-            or (watts is not None and not 0 <= watts < math.inf)
-        ):
+        if t.utcoffset() is None or t.microsecond or not 0 <= speed <= 12:
             raise ValueError(f"Invalid S2 sample on line {reader.line_num}")
-        yield int(t.timestamp()), (
-            "missing" if watts is None else "zero" if watts == 0 else "positive"
-        ), speed
+        state = meter_state(row["whole_fan_at_wall_w"], reader.line_num)
+        yield Sample(int(t.timestamp()), state, speed)
+
+
+def adjacent(left, right):
+    elapsed = right.time_s - left.time_s
+    if elapsed <= 0:
+        raise ValueError("Expected increasing observation times")
+    return 270 <= elapsed <= 330
+
+
+def runs(data):
+    """Yield inclusive run limits and whether a sampling gap follows."""
+    start = 0
+    for end, (current, following) in enumerate(pairwise(data)):
+        gap = not adjacent(current, following)
+        if gap or current.kind != following.kind:
+            yield start, end, gap
+            start = end + 1
+    yield start, len(data) - 1, False
+
+
+def requested_both_sides(data, start, end):
+    # Speed records a command. It cannot establish that the motor ran.
+    if start == 0 or end + 1 == len(data):
+        return False
+    before, after = data[start - 1], data[end + 1]
+    return (
+        adjacent(before, data[start])
+        and adjacent(data[end], after)
+        and before.kind == after.kind == "positive"
+        and before.speed > 0
+        and after.speed > 0
+    )
 
 
 def summarize(stream):
@@ -52,41 +94,25 @@ def summarize(stream):
     data = list(samples(stream))
     if not data:
         raise ValueError("Empty history")
-    counts = Counter(kind for _, kind, _ in data)
+    counts = Counter(sample.kind for sample in data)
     spans = []
-    longest_missing = gaps = singletons = start = 0
-    for end, (timestamp, kind, _) in enumerate(data):
-        following = data[end + 1] if end + 1 < len(data) else None
-        adjacent = False
-        if following:
-            elapsed = following[0] - timestamp
-            if elapsed <= 0:
-                raise ValueError("Expected increasing observation times")
-            adjacent = 270 <= elapsed <= 330
-            gaps += int(not adjacent)
-            if adjacent and following[1] == kind:
-                continue
-        seconds = timestamp - data[start][0]
+    longest_missing = gaps = singletons = 0
+    for start, end, gap in runs(data):
+        gaps += int(gap)
+        kind = data[start].kind
+        seconds = data[end].time_s - data[start].time_s
         if kind == "missing":
             longest_missing = max(longest_missing, seconds)
-        if kind == "zero" and not seconds:
+        elif kind == "zero" and start == end:
             singletons += 1
-        if kind == "zero" and seconds:
-            # Was a run command present on both sides? Avoid using the
-            # command as evidence the motor actually ran.
-            previous = data[start - 1] if start else None
-            requested = bool(
-                previous
-                and adjacent
-                and 270 <= data[start][0] - previous[0] <= 330
-                and previous[1] == following[1] == "positive"
-                and previous[2]
-                and following[2]
-            )
+        elif kind == "zero":
             spans.append(
-                dict(samples=end - start + 1, span_s=seconds, requested_both_sides=requested)
+                {
+                    "samples": end - start + 1,
+                    "span_s": seconds,
+                    "requested_both_sides": requested_both_sides(data, start, end),
+                }
             )
-        start = end + 1
     return {
         "source": "Feather S2 five-minute wall-meter archive",
         "rows": len(data),
@@ -110,13 +136,13 @@ def loss_screen(plant, seconds, step_ms=1):
     # A quiet inhibited board and a radio which continues to retry.
     for name, load in (("inhibited", ((100, r.WAIT_MA),)), ("busy", r.PLANS["spaced"][1])):
         result = r.replay(absent, cap, load, seconds, step_ms)
-        yield dict(
-            load=name,
-            initial_cap_v=cap,
-            status=result["status"],
-            modeled_ms=result["completed_ms"],
-            empty_to_dwell_s=cold_s + delay,
-        )
+        yield {
+            "load": name,
+            "initial_cap_v": cap,
+            "status": result["status"],
+            "modeled_ms": result["completed_ms"],
+            "empty_to_dwell_s": cold_s + delay,
+        }
 
 
 def replay(observations):
@@ -129,7 +155,7 @@ def replay(observations):
             rows = []
             for i, plant in enumerate(r.corners()):
                 for result in loss_screen(plant, event["span_s"]):
-                    row = dict(**event, corner=i, **result)
+                    row = {**event, "corner": i, **result}
                     if writer is None:
                         writer = csv.DictWriter(f, fieldnames=list(row))
                         writer.writeheader()

@@ -61,36 +61,42 @@ def decode(fields, t, elapsed, shunt_ohm, zero_uv):
     return Reading(t, bus / 1000, bus / 1000 + drop, drop / shunt_ohm, tp3 / 1000, tp4 / 1000)
 
 
-def read(stream, shunt_ohm=1.0, zero_uv=0):
-    if not 0.99 <= shunt_ohm <= 1.01 or not abs(zero_uv) <= 5000:
-        raise ValueError("Check measured R38 and zero offset before use")
-    # Ignore boot chatter only before the first exact header. Another header
-    # inside a capture is a restart and must be investigated separately.
+def records(stream):
+    """Discard UART boot messages, then require a single uninterrupted CSV format."""
     if not any(line.strip() == HEADER for line in stream):
         raise ValueError("Missing Rev D CSV header")
-    points = []
-    stats = Counter()
-    prev_seq = prev_time = None
+    columns = HEADER.split(",")
     for row in csv.reader(stream, strict=True):
-        if len(row) != len(HEADER.split(",")):
+        if len(row) != len(columns) or row == columns:
             raise ValueError("Partial logger row or a board restart")
         seq, t, status, elapsed = map(int, row[:4])
         if not (0 <= seq < 2**32 and 0 <= t < 2**63 and 0 <= status < len(ERRORS) and elapsed >= 0):
             raise ValueError("Bad record metadata")
+        fields = row[4:]
+        if status and any(fields):
+            raise ValueError("Fault row contains stale values")
+        yield seq, t, status, elapsed, fields
+
+
+def read(stream, shunt_ohm=1.0, zero_uv=0):
+    if not (0.99 <= shunt_ohm <= 1.01 and -5000 <= zero_uv <= 5000):
+        raise ValueError("Check measured R38 and zero offset before use")
+    points = []
+    stats = Counter()
+    prev_seq = prev_time = None
+    for seq, t, status, elapsed, fields in records(stream):
         if prev_seq is None:
             stats["lost"] += seq
+        elif seq <= prev_seq or t <= prev_time:
+            raise ValueError("Duplicate or out-of-order capture")
         else:
-            if seq <= prev_seq or t <= prev_time:
-                raise ValueError("Duplicate or out-of-order capture")
             stats["lost"] += seq - prev_seq - 1
             # Never bridge an interruption with samples from the other side.
             stats["timing_gaps"] += int(not 20_000 <= t - prev_time <= 30_000)
         prev_seq, prev_time = seq, t
         stats[ERRORS[status]] += 1
         if status == 0:
-            points.append(decode(row[4:], t, elapsed, shunt_ohm, zero_uv))
-        elif any(row[4:]):
-            raise ValueError("Fault row contains stale values")
+            points.append(decode(fields, t, elapsed, shunt_ohm, zero_uv))
     if not points:
         raise ValueError(f"No valid conversions: {dict(stats)}")
     return points, stats

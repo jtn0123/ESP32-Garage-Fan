@@ -33,6 +33,11 @@ FPDIR = os.path.join(
 )
 mm = pcbnew.FromMM
 
+# Keep the raw input and the filtered side of R38 distinct during routing.
+FAN_IN = "/FAN_IN"
+FAN_VBUS = "/FAN_VBUS"
+FAN_DM = "/FAN_DM"
+
 
 def pt(x, y):
     return pcbnew.VECTOR2I(mm(L.OX + x), mm(L.OY + y))
@@ -424,7 +429,7 @@ def usb_power(board):
 
 def fan_monitor(board):
     """Separate low-current pickups on the quiet edge of each R38 land."""
-    for pad, ref, net in (("1", "R53", "/FAN_IN"), ("2", "R54", "/FAN_VBUS")):
+    for pad, ref, net in (("1", "R53", FAN_IN), ("2", "R54", FAN_VBUS)):
         track(board, net, [pad_xy(board, "R38", pad), pad_xy(board, ref, "1")], 0.2)
 
     # Short, paired sense traces on the back. Do not route any load current
@@ -468,17 +473,17 @@ def preroute(board):
     fan_monitor(board)
     # Preserve the narrow channels either side of the fan and USB routes.
     # D- reaches R18 on the back, from the centre of the U8 feed-through.
-    track(board, "/FAN_DM", [pad_xy(board, "R18", "2"), (8.005, 33.62)], 0.2)
-    via(board, "/FAN_DM", 8.005, 33.62)
+    track(board, FAN_DM, [pad_xy(board, "R18", "2"), (8.005, 33.62)], 0.2)
+    via(board, FAN_DM, 8.005, 33.62)
     track(
         board,
-        "/FAN_DM",
+        FAN_DM,
         [(8.005, 33.62), (9.46, 35.075), (9.46, 41.63), (8.88, 42.21)],
         0.2,
         pcbnew.B_Cu,
     )
-    via(board, "/FAN_DM", 8.88, 42.21)
-    track(board, "/FAN_DM", [pad_xy(board, "U8", "1"), pad_xy(board, "U8", "6")], 0.2)
+    via(board, FAN_DM, 8.88, 42.21)
+    track(board, FAN_DM, [pad_xy(board, "U8", "1"), pad_xy(board, "U8", "6")], 0.2)
     track(board, "/+3V3", [pad_xy(board, "R45", "1"), (53.95, 3.425)], 0.3)
     via(board, "/+3V3", 53.95, 3.425)
     # U11's pad is ringed by power and data. Tie it directly to In1 so a
@@ -571,7 +576,7 @@ def preroute(board):
     track(board, "/GND", [(x, y), (x - 0.8, y)], 0.2)
     # The fan driver's own capacitor, straight onto its supply pin.
     (x, y), (cx, cy) = pad_xy(board, "U5", "5"), pad_xy(board, "C4", "1")
-    track(board, "/FAN_VBUS", [(cx, cy), (x, cy + cx - x), (x, y)], 0.5)
+    track(board, FAN_VBUS, [(cx, cy), (x, cy + cx - x), (x, y)], 0.5)
     x, y = pad_xy(board, "C4", "2")
     track(board, "/GND", [(x, y), (x, y - 0.925)], 0.4)
     via(board, "/GND", x, y - 0.925)
@@ -906,7 +911,7 @@ def finish():
         # FreeRouting can add sub-micron links at half-micron pad centres.
         # Discard these stubs inside the R38 tap lands before widening.
         or (
-            t.GetNetname() in ("/FAN_IN", "/FAN_VBUS")
+            t.GetNetname() in (FAN_IN, FAN_VBUS)
             and t.GetClass() == "PCB_TRACK"
             and same(t.GetStart(), t.GetEnd())
         )

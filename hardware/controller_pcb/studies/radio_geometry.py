@@ -67,25 +67,25 @@ def read_data():
         discs = [bounds(d) for d in accessories.Solids() if abs(d.BoundingBox().xlen - 10) < 0.01]
         if len(discs) != 6:
             raise ValueError("Expected six magnet envelopes")
-        backs[name] = dict(wall=round(base.BoundingBox().zmin, 4), discs=discs)
-    return dict(
-        antenna=bounds(antenna),
-        shield=bounds(max(module, key=lambda s: s.BoundingBox().zmax)),
-        wing=bounds(wing),
-        caps=[bounds(c) for c in can_bodies],
-        ports=[
+        backs[name] = {"wall": round(base.BoundingBox().zmin, 4), "discs": discs}
+    return {
+        "antenna": bounds(antenna),
+        "shield": bounds(max(module, key=lambda s: s.BoundingBox().zmax)),
+        "wing": bounds(wing),
+        "caps": [bounds(c) for c in can_bodies],
+        "ports": [
             bounds(max(solids_of(parts, w, n), key=lambda s: s.Volume()))
             for w, n in [(14.4, 12), (8.94, 8)]
         ],
         # Approximate conductors, not discrete traces. Preserve the copper-free strip.
-        copper=[
+        "copper": [
             [margin, stop, margin, ymax - margin, -1.6, 0],
             [stop, xmax - margin, end, ymax - margin, -1.6, 0],
         ],
-        strip=[stop, xmax, 0, end, -1.6, 0],
-        backs=backs,
-        sources=sources,
-    )
+        "strip": [stop, xmax, 0, end, -1.6, 0],
+        "backs": backs,
+        "sources": sources,
+    }
 
 
 if __name__ == "__main__":
