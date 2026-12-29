@@ -36,6 +36,7 @@ R_LCSC = {
     "47k": "C25819",
     "100k": "C25803",
     "180k": "C22827",
+    "220k": "C22961",
     "620k": "C23219",
     "1M": "C22935",
     "2M": "C22976",
@@ -269,10 +270,13 @@ R("R44", "100k 0.1%", "USB_SENSE", "GND", "detect")
 R("R45", "10k", "+3V3", "USB_VALID", "detect")
 C("C28", "100n", "+3V3", "GND", "detect")
 
-# A fan power dip must disarm the gate even when the reservoir, USB
+# Losing fan power must disarm the gate even when the reservoir, USB
 # or battery keeps the MCU running. U13 senses raw J1 independently of
 # the slow ADC divider. Its low output overrides a stuck-high ARM_HOLD.
 # Releasing /RD alone never sets the latch. Only a new IO6 edge can arm.
+# 1.242 x (1 + 220/100) = 3.974 V nominal. Keep the whole trip range below
+# the J1 level where radio bursts stop the board. The 267k at R43 would trip
+# at 4.558 V and block the fan on a sagging supply, even with a battery.
 part(
     "U13",
     "fanctl:TLV3011B",
@@ -309,7 +313,7 @@ part(
     "latch",
     at=(86.36, 12.7),
 )
-R("R47", "267k 0.1%", "FAN_IN", "J1_SENSE", "latch")
+R("R47", "220k", "FAN_IN", "J1_SENSE", "latch")
 R("R48", "100k 0.1%", "J1_SENSE", "GND", "latch")
 R("R49", "4.7k", "ARM_HOLD", "ARM_RD_N", "latch")
 R("R50", "10k", "ARM_HOLD", "GND", "latch")

@@ -120,10 +120,12 @@ time. It assigns each steady window to the nearest 10 mA band, rounding
 ties up. At least four bands and a 50 mA span are required.
 A median difference over 150 mV between the
 two TP4 readings on any steady window blocks fitting. The importer fits
-a line through band medians, rejects a rising voltage with load, an intercept outside 4.75–5.25 V or a residual
+a line through band medians, rejects a rising voltage with load, an intercept outside 4.20–5.25 V or a residual
 above 20 mV, and reruns the [load scenarios](../../studies/README.md#repeated-bursts)
 with that source and shunt. These criteria screen the trace for obvious
 problems. They are engineering choices, not component guarantees.
+A source below the 4.75 V design target still gets a fit. Its predictions
+report `input_outside_target`, `no_start` or `no_margin` where they apply.
 
 For the strongest check, repeat on the same fixture. `--validate-on` uses
 the original line to predict that second run. It rejects duplicate

@@ -91,7 +91,7 @@ def wiring():
         "Wrong fan loss detector or latch",
     )
     for ref, first, second, resistance in (
-        ("R47", "FAN_IN", "J1_SENSE", "267k 0.1%"),
+        ("R47", "FAN_IN", "J1_SENSE", "220k"),
         ("R48", "J1_SENSE", "GND", "100k 0.1%"),
         ("R49", "ARM_HOLD", "ARM_RD_N", "4.7k"),
         ("R52", "ARM_Q_N", "IO18", "1k"),
@@ -261,11 +261,31 @@ def wiring():
     yes, no = gen_fab.fitted()
     require(
         len(yes) == 117
-        and len({p["lcsc"] for p in yes}) == 48
+        and len({p["lcsc"] for p in yes}) == 49
         and {p["ref"] for p in no} == {"C20", "C21", "J4", "J5", "J6", "J7"},
         "BOM partition",
     )
     print("Rev D pins, S2 guard, fan, USB, /CE, polarity and population checks passed.")
+
+
+def trip_window(ratio, tolerance):
+    """TLV3011B trip range with a 0.1% lower resistor, from -10 to 60 C.
+
+    Reference 1.223-1.260 V at 25 C, 100 ppm/C drift. Offset 9 mV over
+    temperature plus 8 mV hysteresis. Resistors at 100 ppm/C, opposed.
+    """
+    drift = 100e-6 * 35
+    trips = [
+        (ref * (1 + d) + err) * (1 + ratio * a / b)
+        for ref, d, err, a, b in product(
+            (1.223, 1.260),
+            (-drift, drift),
+            (-0.017, 0.017),
+            (1 - tolerance - drift, 1 + tolerance + drift),
+            (0.999 - drift, 1.001 + drift),
+        )
+    ]
+    return min(trips), max(trips)
 
 
 def limits():
@@ -279,13 +299,25 @@ def limits():
     require(127 < lo < 128 and 149 < nom < 151 and 175 < hi < 177, "U2 current window")
     # Conservative combined reference, offset and full hysteresis allowance.
     require(value["R43"] == "267k 0.1%" and value["R44"] == "100k 0.1%", "VBUS divider")
-    limits = [
-        (ref + err) * (1 + 2.67 * a / b)
-        for ref, err, a, b in product(
-            (1.223, 1.260), (-0.017, 0.017), (0.999, 1.001), (0.999, 1.001)
-        )
-    ]
-    require(min(limits) > 4.35 and max(limits) < 4.75, "USB VBUS window")
+    usb = trip_window(2.67, 0.001)
+    require(usb[0] > 4.35 and usb[1] < 4.75, "USB VBUS window")
+
+    # U13 stops the fan when J1 is lost, not when it only sags. Allow 1% R47.
+    require(value["R47"] == "220k" and value["R48"] == "100k 0.1%", "J1 divider")
+    j1 = trip_window(2.2, 0.01)
+    require(j1[0] > 3.75 and j1[1] < 4.18, "J1 loss window")
+    header = (ROOT / "commissioning/rev_d.h").read_text()
+    low, high = (
+        int(re.search(rf"\bk{name}FanMv = (\d+)", header)[1]) / 1000 for name in ("Min", "Max")
+    )
+    # Worst GPIO1 readings of TP4 at the ends of the approved J1 range. R38
+    # carries U2 plus 6 mA at the low end and only bleeder R1 at the high end.
+    require(value["R19"] == value["R20"] == "100k" and value["R38"] == "1R", "TP4 reading")
+    floor = 2 * (0.495 * (4.75 - 1.01 * (hi / 1000 + 0.00604)) - 0.05)
+    ceiling = 2 * (0.505 * 5.25 * (1 - 0.99 / 1010) + 0.05)
+    require(low < floor and high > ceiling, "Fixture refuses an approved source")
+    # The lowest real TP4 that passes the reading, J1 can only be higher.
+    require((low / 2 - 0.05) / 0.505 > j1[1], "Fixture limit below the U13 trip")
     # Worst fast share from zero with a matched 1.10 ratio, plus ESR.
     # Static leakage exercise uses 3 uA mismatch and opposing 1% balancers.
     require(value["R3"] == value["R4"] == "47k", "Balance")
@@ -320,8 +352,9 @@ def limits():
     stack.validate_stack()
     print(
         f"U2 min/nom/max {lo:.2f}/{nom:.2f}/{hi:.2f} mA. "
-        f"J1 and USB detector model {min(limits):.3f}..{max(limits):.3f} V."
+        f"J1 loss {j1[0]:.3f}..{j1[1]:.3f} V. USB VBUS {usb[0]:.3f}..{usb[1]:.3f} V."
     )
+    print(f"TP4 readings from an approved source {floor:.3f}..{ceiling:.3f} V.")
     print(f"EDLC fast {fast:.3f} V, steady {steady:.3f} V. Confirm individual cans under load.")
     print(
         f"Approximate TS trips {min(cold):.1f}..{max(cold):.1f} "

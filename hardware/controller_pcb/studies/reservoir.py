@@ -83,7 +83,7 @@ def check_board():
         "C16": ("100n", "SENSE_FAN_5V", "GND"),
         "R19": ("100k", "FAN_VBUS", "SENSE_FAN_5V"),
         "R20": ("100k", "SENSE_FAN_5V", "GND"),
-        "R47": ("267k 0.1%", "FAN_IN", "J1_SENSE"),
+        "R47": ("220k", "FAN_IN", "J1_SENSE"),
         "R48": ("100k 0.1%", "J1_SENSE", "GND"),
         "C20": ("1F 3.0V", "V_RES", "V_MID"),
         "C21": ("1F 3.0V", "V_MID", "GND"),
@@ -201,6 +201,21 @@ class Plant:
             t += self.farads * (self.series + self.esr) * math.log((final - knee) / (final - cap))
         return t, cap
 
+    def lowest_j1(self, load_ma):
+        """Lowest loaded J1 that carries a steady load without a battery.
+
+        Either TP3 sits at the U9 boundary, or U2 is at its limit and TP3
+        must rise until that current is enough. Bursts need more.
+        """
+        power = VOUT * load_ma / (1000 * self.efficiency)
+        limit = self.limit_ma / 1000 - BIAS
+        if power / limit > self.regulation:
+            raise ValueError("U2 cannot carry this load at any voltage")
+        tp3 = max(MIN_TP3, power / limit + self.u9_ohm * limit)
+        i = required_current(power, tp3, self.u9_ohm, self.regulation) + BIAS
+        drop = (self.shunt_ohm + self.u2_ohm) * i + self.shunt_ohm * AUX
+        return tp3 + self.diode + drop
+
     def step(self, cap, load_ma, dt):
         # Heun integration. The derivative is positive when charging.
         first = self.operating_point(cap, load_ma)
@@ -302,7 +317,13 @@ def corners(voltages=(4.75, 5.0, 5.25)):
 
 
 def screen(plant, step_ms=10):
-    t, cold = plant.cold_start()
+    try:
+        t, cold = plant.cold_start()
+    except ValueError:
+        # A measured weak source may never lift V_SYS to the U4 threshold.
+        for name in PLANS:
+            yield dict(**asdict(plant), plan=name, status="no_start")
+        return
     ready = qualify(plant, cold, step_ms)
     for name, (wait, profile) in PLANS.items():
         start = ready if wait else (0.0, cold)

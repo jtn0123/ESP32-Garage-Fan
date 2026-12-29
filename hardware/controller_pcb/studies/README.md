@@ -157,6 +157,29 @@ write and charge inhibit independent of any work scheduling.
   starting voltages. Only the second circuit variant includes the local
   input and SYS bypass network. Neither simulates switching or firmware.
 
+### Weak fan supply
+
+The present controller charged its battery to 4.2 V from the fan, so that
+supply held at least about 4.25 V at the time. The voltage itself has not
+been recorded. Vary the loaded J1 voltage over the 108 combinations of the
+other parts and find where a battery-free board stops working.
+
+| Level | Loaded J1 |
+| --- | ---: |
+| Recharges to the 4.20 V ready level after a cold start | 4.52–4.73 V |
+| Keeps running the paced radio bursts for 60 s | 4.18–4.61 V |
+| Carries a steady 115 mA without bursts | 4.09–4.38 V |
+| Fan gate trip with 220 kΩ at R47 | 3.80–4.15 V |
+| Fan gate trip with 267 kΩ, for comparison | 4.38–4.73 V |
+
+Every combination stops on its bursts at a higher voltage than U13 can trip.
+At 267 kΩ the fan would be blocked first in most of them. Below roughly
+4.7 V use the battery to carry the controller. The gate looks only at J1, so
+the lower trip is also what lets the fan run on a battery-backed board.
+These results assume a steady J1 voltage. They exclude a current-limited
+source, the added load of charging a pack and the fan's own input threshold.
+Fit the real source with the [logger](../commissioning/power_logger/README.md).
+
 ### First rise and loss of power
 
 The burst screen assumes the board already started correctly. Calculate
@@ -172,7 +195,8 @@ Check TP3, TP13, TP10 and TP2 together before changing R6 or adding loads.
 
 R19/R20 and C16 give about 5 ms of filtering. With nominal capacitance
 and 10 pF assumed at U13, opening the source for 200 µs gives 4.15 V at
-J1 while the ADC divider still implies 4.98 V. The passive fixture model
+J1 while the ADC divider still implies 4.98 V. The latch may hold through
+that. After 500 µs every case from 5 V is below 3.41 V and must disarm. The passive fixture model
 assumes D1 isolates the reservoir, no external load, and 3V3 remains up.
 It sweeps source removal and voltage dips, component values and 2–30 pF
 stray capacitance. It does not model comparator propagation or latch timing.

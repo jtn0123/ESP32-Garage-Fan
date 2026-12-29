@@ -71,7 +71,10 @@ Use a dummy load and independent scope channels. Keep the S3 powered
 through a brief loss of the simulated fan supply. Record the shortest
 captured interruption and test all PWM phases. Include simulated cable
 removal at 50, 100, 200 and 500 µs as well as longer intervals. Sweep
-depth with the fixture source. Never short the input. Record J1 with
+depth with the fixture source. U13 trips between 3.80 and 4.15 V at J1.
+The latch may hold through a cable removal of 200 µs or less. It must clear
+by 500 µs. Repeat with only pin 1 open and D− still connected. J1 must still
+fall below 3.80 V and disarm. Never short the input. Record J1 with
 an independent trigger even while TP9 is already high. Verify that the
 fixture rejects a loss during qualification or the arm pulse and requires
 a release and new press after three fresh seconds.

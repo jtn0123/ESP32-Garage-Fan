@@ -250,6 +250,27 @@ class TraceTest(unittest.TestCase):
         self.assertTrue(all(not row["within_input_targets"] for row in rows))
         self.assertTrue(all(not row["load_in_fit_range"] for row in rows))
 
+    def test_weak_source(self):
+        def points(emf, ohms):
+            return [
+                trace.Reading(0, v - a, v, a, 4.0, v - a)
+                for a in (0.04, 0.08, 0.12, 0.16)
+                for v in [emf - ohms * a]
+                for _ in range(5)
+            ]
+
+        line = trace.fit(points(4.7, 1), {})
+        self.assertAlmostEqual(line["intercept_v"], 4.7)
+        rows = {row["plan"]: trace.outcome(row) for row in trace.predict(line, 1)}
+        self.assertEqual(set(rows), set(r.PLANS))
+        self.assertEqual(rows["immediate"], "input_limit")
+        self.assertEqual(rows["paced"], "no_margin")
+        # The fit works down to 4.20 V, where the stressed board never starts.
+        line = trace.fit(points(4.22, 0), {})
+        self.assertEqual({trace.outcome(row) for row in trace.predict(line, 1)}, {"no_start"})
+        with self.assertRaisesRegex(ValueError, "screening window"):
+            trace.fit(points(4.22, 0.5), {})
+
     def test_sweep_accounting(self):
         line = {"intercept_v": 5, "effective_ohm": 0.5, "current_a": [0.04, 0.16]}
         plants = set(r.corners(voltages=(5,)))

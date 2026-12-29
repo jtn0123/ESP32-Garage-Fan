@@ -51,9 +51,14 @@ to check first. All results there are predictions for the fixture.
    rail under load at cold start, off, speed 1 and speed 12. Scope fast dips
    and reconnection. The design target is 4.75–5.25 V at J1 with capacity
    for the limiter, local loads and input transients. Confirm at least 4.50 V
-   at the filtered U5 rail under load on the prototype. Stop and revise the
-   power path if the measurements fall outside that range. A battery or a
-   lower turn-on threshold cannot restore the fan's own signal voltage.
+   at the filtered U5 rail under load on the prototype. **A lower reading
+   does not rule the board out.** Below 4.75 V plan on the optional battery,
+   since a battery-free board may not recharge after a cold start. The fan
+   gate stays available down to 4.15 V, and firmware limits can follow the
+   measured supply. Review the [margins](studies/README.md#weak-fan-supply)
+   and test the fan at every speed, because the command HIGH follows this
+   rail and a battery cannot raise it. Stop if J1 falls below 4.2 V or rises
+   above 5.25 V under load.
 4. **Make one low-cost trial print.** Try the actual plug shoulders, the SD
    card, opposed screws, both light rods and the two button lengths before
    committing to nylon. Leave the actual cell out of every fit trial.
@@ -65,7 +70,7 @@ Use these three files from the **same** build after the checks above.
 | File | Expected contents |
 | --- | --- |
 | [Gerbers and drills](fab/fan_controller_gerbers.zip) | 69 × 61.5 mm, four copper layers, both masks, paste and legend, rounded profile, separate plated and non-plated drills |
-| [Assembly BOM](fab/bom_jlcpcb.csv) | 48 catalog numbers. C20, C21, J4, J5, J6 and J7 excluded |
+| [Assembly BOM](fab/bom_jlcpcb.csv) | 49 catalog numbers. C20, C21, J4, J5, J6 and J7 excluded |
 | [Placement list](fab/cpl_jlcpcb.csv) | 117 top-side placements, including the J1 through-hole socket |
 
 Use 1.6 mm FR-4 and ENIG. Keep the stack order F.Cu / continuous In1 GND /
@@ -113,9 +118,10 @@ Some component references are on the reverse under their matching footprints.
 - Confirm the pulse-rated [Vishay CRCW-HP e3](https://www.vishay.com/docs/20043/crcwhpe3.pdf)
   parts below. Keep the **HP** suffix when checking stock or substitutions.
   The standard parts lack the pulse ratings used here.
-- Verify both 22 Ω USB series resistors, both 0.1% dividers (R43/R44 and
-  R47/R48), the 909 kΩ R14 strap and Nexperia 74LVC1G74DC in VSSOP-8 at
-  U14. The DP package is wider. Correct the source and regenerate both
+- Verify both 22 Ω USB series resistors, the 0.1% USB divider (R43 267 kΩ,
+  R44 100 kΩ), the fan-loss divider (**R47 220 kΩ 1%**, R48 100 kΩ 0.1%),
+  the 909 kΩ R14 strap and Nexperia 74LVC1G74DC in VSSOP-8 at U14.
+  R43 and R47 are different values. Do not swap or merge them. The DP package is wider. Correct the source and regenerate both
   order files if the placement proof is wrong.
 
 | Reference | Part and order code | Position |
@@ -183,7 +189,8 @@ adds J6. J7 consists of wire pads. No battery is supplied by these files.
    TP5 relative to TP1. The inactive state is **low**. Force reset, held
    buttons, watchdog expiry, flashing, loss and return of fan power and a
    supply brownout with the controller still alive. Watch TP9 as well.
-   When U13 detects loss of J1 voltage, TP9 must go high and TP5 low.
+   When J1 falls through the U13 trip, 3.80–4.15 V, TP9 must go high and
+   TP5 low. A shallower brownout may leave the fan armed.
    Neither restoring the supply nor keeping GPIO7 high may rearm it.
    Require a fresh, intentional arm edge. Include power interruptions
    shorter than a firmware sample. Complete the

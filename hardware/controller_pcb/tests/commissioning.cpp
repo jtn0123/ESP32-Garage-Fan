@@ -249,10 +249,10 @@ static void fan_faults() {
     auto s = sample(f);
     switch (i) {
       case 1:
-        s.fan_mv = 4499;
+        s.fan_mv = rev_d::kMinFanMv - 1;
         break;
       case 2:
-        s.fan_mv = 5251;
+        s.fan_mv = rev_d::kMaxFanMv + 1;
         break;
       case 3:
         s.usb_attached = true;

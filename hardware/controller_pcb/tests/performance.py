@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studies"))
+from board_contract import trip_window
 import header_fit as h
 import load_spice
 import radio_report as radio
@@ -49,6 +50,57 @@ class PowerTest(unittest.TestCase):
         self.assertIsNone(r.qualify(replace(p, diode=0.5), cold, 10))
         with self.assertRaises(ValueError):
             replace(p, j1=4.0).cold_start()
+
+    def test_fan_gate_outlasts_power_path(self):
+        mean = sum(ms * ma for ms, ma in r.PACED) / 100
+        plants = list(dict.fromkeys(r.corners((5.0,))))
+        self.assertEqual(len(plants), 108)
+        steady = {plant: plant.lowest_j1(mean) for plant in plants}
+        self.assertAlmostEqual(min(steady.values()), 4.0919, places=4)
+        self.assertAlmostEqual(max(steady.values()), 4.3828, places=4)
+        for plant, j1 in steady.items():
+            tp3 = max(
+                r.MIN_TP3, replace(plant, j1=j1).supply - plant.series * plant.limit_ma / 1000
+            )
+            self.assertAlmostEqual(replace(plant, j1=j1).sustainable_ma(tp3), mean, places=6)
+            # The limit is real. A little less J1 carries less at every TP3.
+            weak = replace(plant, j1=j1 - 0.01)
+            best = max(weak.sustainable_ma(r.MIN_TP3 + n / 1000) for n in range(1000))
+            self.assertLess(best, mean)
+        with self.assertRaises(ValueError):
+            r.Plant().lowest_j1(200)
+
+        def runs(plant, j1, seconds=60):
+            source = replace(plant, j1=j1)
+            full = source.supply - source.series * r.BIAS
+            return r.replay(source, full, r.PACED, seconds)["status"] == "complete"
+
+        # The highest J1 at which U13 can trip never carries the radio bursts,
+        # so the fan gate is still available wherever the board can run.
+        trip = trip_window(220 / 100, 0.01)[1]
+        for plant in plants:
+            self.assertFalse(runs(plant, trip), plant)
+        best = r.Plant(5.0, 0.25, r.LIMITS[2], 0.45, 0.44, 0.90, 0.10, 0.33, 0.475, 4.50)
+        worst = r.Plant(5.0, 0.45, r.LIMITS[0], 0.65, 0.80)
+        self.assertTrue({best, worst} <= set(plants))
+        for plant, low, high in ((best, 4.17, 4.19), (worst, 4.60, 4.61)):
+            self.assertEqual((runs(plant, low), runs(plant, high)), (False, True))
+
+        # Without a battery a cold start needs more, to reach the 4.20 V dwell.
+        for plant, low, high in (
+            (replace(best, limit_ma=r.LIMITS[0]), 4.51, 4.52),
+            (replace(worst, limit_ma=r.LIMITS[2]), 4.72, 4.73),
+        ):
+            for j1, ready in ((low, False), (high, True)):
+                source = replace(plant, j1=j1)
+                _, cap = source.cold_start()
+                self.assertEqual(r.qualify(source, cap, 10) is not None, ready)
+
+    def test_source_too_weak_to_start(self):
+        rows = list(r.screen(r.Plant(j1=4.2)))
+        self.assertEqual(
+            {row["plan"]: row["status"] for row in rows}, dict.fromkeys(r.PLANS, "no_start")
+        )
 
     def test_burst_loads(self):
         cases = {row["plan"]: row for row in r.screen(r.Plant())}
