@@ -10,6 +10,7 @@ import trimesh
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from check_exports import check_print_shape, check_surface, read
+import gen_sensor_holder as holder
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,6 +27,30 @@ class PrintFiles(unittest.TestCase):
         np.testing.assert_allclose(wrong.bounds, lid.bounds, atol=1e-6)
         with self.assertRaisesRegex(ValueError, "surfaces differ"):
             check_print_shape("mirror", wrong, step)
+
+    def test_sensor_mounts(self):
+        step = read(ROOT / "case/sensor_holder.step")
+        self.assertTrue(holder.check_mounts(step))
+        x, y = holder.MAGNETS[0]
+        mx, my = holder.MAGNETS[1]
+        sx, sy = holder.fasteners(*holder.BOARDS[0])[0]
+        # The lower-left support on the second board must remain solid.
+        px, py = holder.holes(*holder.BOARDS[1])[0]
+        mid = holder.BOARDS[0][0] + holder.BOARD_W / 2
+        for label, wrong in (
+            ("magnet floor", step.cut(holder.cyl(x, y, 10, -1, 5).val())),
+            ("blocked pocket", step.fuse(holder.cyl(mx, my, 2, 0, 2).val())),
+            ("loose screw", step.cut(holder.cyl(sx, sy, 2.4, -1, 10).val())),
+            ("blocked screw", step.fuse(holder.cyl(sx, sy, 2, 0, 1).val())),
+            ("drilled support", step.cut(holder.cyl(px, py, 1.6, -1, 9).val())),
+            ("blocked tie", step.fuse(holder.box(mid - 5, 3, 0, mid + 5, 7, 2.4).val())),
+            ("filled groove", step.fuse(holder.box(mid - 2, 4, 0, mid + 2, 6, 2).val())),
+            ("missing bridge", step.cut(holder.box(mid - 2, 4, -1, mid + 2, 6, 3).val())),
+        ):
+            with self.subTest(feature=label):
+                self.assertTrue(wrong.isValid())
+                self.assertEqual(len(wrong.Solids()), 1)
+                self.assertFalse(holder.check_mounts(wrong))
 
     def test_coloured_label(self):
         step = read(ROOT / "case/fan_cable_tag.step")

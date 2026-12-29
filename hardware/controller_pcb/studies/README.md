@@ -149,6 +149,9 @@ write and charge inhibit independent of any work scheduling.
   either boundary. No assertion about reset or actual current clipping follows.
 - The large sweep solves the constant-power load and source limit at
   each 10 ms step, with a predictor and corrector for capacitor charge.
+  It checks voltage and current at the beginning and corrected end of
+  each step, before switching loads. This catches a brief dip at the end
+  of a burst even when voltage recovers as soon as the load drops.
   The ngspice comparison uses 1 ms integration in Python and ≤250 µs
   steps in separate circuit decks. Both share the same assumptions and
   starting voltages. Only the second circuit variant includes the local

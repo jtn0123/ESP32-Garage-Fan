@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 
+from gen_sensor_holder import check_mounts
 from kit_manifest import PRINTS
 import numpy as np
 from PIL import Image
@@ -122,6 +123,8 @@ def prints(folder):
             np.allclose(m.extents, [dims.xlen, dims.ylen, dims.zlen], rtol=0, atol=0.02),
             f"{name}: size mismatch",
         )
+        if name == "sensor_holder":
+            require(check_mounts(step), "Sensor holder mounting features failed")
         check_print_shape(name, m, step)
         if name not in ("case_faceplate", "fan_cable_tag"):
             walls(path, m)

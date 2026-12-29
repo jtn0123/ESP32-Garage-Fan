@@ -15,21 +15,22 @@ PRINTS = (
     "fan_cable_tag",
     "sensor_holder",
 )
-PLOTS = (
-    "B_Cu.gbl",
-    "B_Mask.gbs",
-    "B_Paste.gbp",
-    "B_Silkscreen.gbo",
-    "Edge_Cuts.gm1",
-    "F_Cu.gtl",
-    "F_Mask.gts",
-    "F_Paste.gtp",
-    "F_Silkscreen.gto",
-    "In1_Cu.g1",
-    "In2_Cu.g2",
-    "NPTH.drl",
-    "PTH.drl",
-)
+# KiCad's file function and polarity must agree with the order filename.
+PLOTS = {
+    "B_Cu.gbl": ("Copper,L4,Bot", "Positive"),
+    "B_Mask.gbs": ("Soldermask,Bot", "Negative"),
+    "B_Paste.gbp": ("Paste,Bot", "Positive"),
+    "B_Silkscreen.gbo": ("Legend,Bot", "Positive"),
+    "Edge_Cuts.gm1": ("Profile,NP", None),
+    "F_Cu.gtl": ("Copper,L1,Top", "Positive"),
+    "F_Mask.gts": ("Soldermask,Top", "Negative"),
+    "F_Paste.gtp": ("Paste,Top", "Positive"),
+    "F_Silkscreen.gto": ("Legend,Top", "Positive"),
+    "In1_Cu.g1": ("Copper,L2,Inr", "Positive"),
+    "In2_Cu.g2": ("Copper,L3,Inr", "Positive"),
+    "NPTH.drl": ("NonPlated,1,4,NPTH", None),
+    "PTH.drl": ("Plated,1,4,PTH", None),
+}
 OUTPUTS = {
     "fab": {
         "assembly_bottom.pdf",

@@ -9,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 from gerbonara.graphic_objects import Flash
 from gerbonara.rs274x import GerberFile
@@ -75,6 +76,54 @@ class OrderFiles(unittest.TestCase):
         for before, after in ((b"mm,", b"in,"), (b"mm,Top", b"in,Top")):
             with self.subTest(edit=after):
                 self.reject_edit(cpl, before, after, order.check_order, "CPL mismatch")
+
+    def test_plot_identity(self):
+        # A fresh ZIP agrees byte for byte even with misleading export headers.
+        archive = order.FAB / "fan_controller_gerbers.zip"
+        self.addCleanup(archive.write_bytes, archive.read_bytes())
+
+        def repack():
+            with ZipFile(archive, "w") as output:
+                for path in order.PLOTS.iterdir():
+                    output.write(path, path.name)
+            order.check_order()
+
+        for ext, before, after in (
+            (".gtl", b"Copper,L1,Top", b"Copper,L4,Bot"),
+            ("-PTH.drl", b"Plated,1,4,PTH", b"NonPlated,1,4,NPTH"),
+            (".gts", b"FilePolarity,Negative", b"FilePolarity,Positive"),
+            (".g1", b"TF.FileFunction", b"TF.Missing"),
+            (".gbl", b"Copper,L4,Bot*", b"Copper,L4,Bot*\nG04 #@! TF.FileFunction,Copper,L1,Top*"),
+        ):
+            with self.subTest(layer=ext):
+                (plot,) = order.PLOTS.glob("*" + ext)
+                self.reject_edit(plot, before, after, repack, "Wrong File(Function|Polarity)")
+
+    def test_thin_via_copper(self):
+        holes = order.extract("-PTH.drl")
+
+        def rings():
+            islands = list(order.sh.get_parts(order.layer(".gtl")))
+            index = order.sh.STRtree(islands)
+            return list(order.plated_connections(islands, index, holes, ".gtl"))
+
+        self.assertEqual(len(rings()), len(holes))
+        (plot,) = order.PLOTS.glob("*.gtl")
+        marker = b"TA.AperFunction,ViaPad*"
+        start = plot.read_bytes().split(marker, 1)[1].splitlines()[1]
+        self.assertIn(b"C,0.600000", start)
+        self.reject_edit(
+            plot, start, start.replace(b"0.600000", b"0.320000"), rings, "Thin annulus"
+        )
+
+    def test_slot_end_annulus(self):
+        slot = order.LineString([(0, 0), (1, 0)]).buffer(0.3)
+        copper = slot.buffer(0.2)
+        # Still covers the full slot, but there is a void close to the right end.
+        ring = copper.difference(order.Point(1.4, 0).buffer(0.04))
+        self.assertTrue(ring.covers(slot))
+        with self.assertRaisesRegex(ValueError, "Thin annulus"):
+            list(order.plated_connections([ring], order.sh.STRtree([ring]), [slot], ".g2"))
 
     def test_manufacturer_land_patterns(self):
         # Independent of KiCad's footprint. Both Cenker drawings have the

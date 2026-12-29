@@ -446,7 +446,11 @@ these drawings relative to the actual placement centres.
 The release checks on the saved route found no ERC or DRC violations,
 unconnected pads, footprint errors or excluded checks. The plotted order
 has 118 nets, 455 logical pins, 312 plated holes or slots and eight
-non-plated holes. The checker matches 488 front mask, 55 rear mask and
+non-plated holes. The narrowest copper ring measured around a plated
+opening across the four layers was 0.149 mm. The order check requires
+at least 0.100 mm, including at both ends of each slot. It also checks
+the layer, polarity and hole plating labels inside the order ZIP.
+The checker matches 488 front mask, 55 rear mask and
 428 front paste flashes, including stacked J2 contacts and 12 unnumbered
 stencil windows at U2, U3 and U9. The back stencil is empty.
 Minimum measured spacings are 0.150 mm between mask

@@ -153,6 +153,59 @@ def magnets():
     return out
 
 
+def filled(v, probe):
+    part = probe.val()
+    return abs(v.intersect(part).Volume() - part.Volume()) < 1e-5
+
+
+def empty(v, probe):
+    return v.intersect(probe.val()).Volume() < 1e-5
+
+
+def tie_clearance(v, mid):
+    """Both legs of the tie pass through and its back sits flush under a bridge."""
+    left, right = mid - 4.5, mid + 4.5
+    low, high = 3.2, 6.8
+    for x in (left, right - 1.6):
+        slot = box(x, low, 0, x + 1.6, high, RAIL_TOP)
+        if v.intersect(slot.val()).Volume() > 1e-5:
+            return False
+    groove = box(left, low, 0, right, high, 1.3)
+    bridge = box(left + 1.6, low, 1.3, right - 1.6, high, 2.4)
+    return empty(v, groove) and filled(v, bridge)
+
+
+def check_posts(v, x0, y0):
+    """Check the two pilot bores, the material for tapping and both solid posts."""
+    tapped = fasteners(x0, y0)
+    for x, y in holes(x0, y0):
+        post = cyl(x, y, 4, 0, 8)
+        if (x, y) in tapped:
+            core = cyl(x, y, 1.6, 0, 8)
+            if not empty(v, core):
+                return False
+            post = post.cut(core)
+        if not filled(v, post):
+            return False
+    return True
+
+
+def check_mounts(v):
+    """Gauge the fastening features against nominal kit dimensions in mm.
+
+    Keep the gauges independent of the cutter dimensions so an incorrectly
+    sized or misplaced cut cannot change its own acceptance test.
+    """
+
+    for x, y in MAGNETS:
+        if not filled(v, cyl(x, y, 10, 0, 1)) or not empty(v, cyl(x, y, 10.5, 1, RAIL_TOP)):
+            return False
+    for x0, y0 in BOARDS:
+        if not check_posts(v, x0, y0) or not tie_clearance(v, x0 + BOARD_W / 2):
+            return False
+    return True
+
+
 def check(shape):
     """The drawing must be one sound solid that the boards and magnets clear."""
     v = shape.val()
@@ -163,20 +216,12 @@ def check(shape):
     print(f"  {len(v.Solids())} solid(s), valid: {v.isValid()}")
     print(f"  overlap with the boards, screw heads and magnets: {overlap:.3f} mm3")
     print(f"  closest the print comes to a cable socket: {gap:.2f} mm")
-    for x0, y0 in BOARDS:
-        for x, y in holes(x0, y0):
-            probe = cyl(x, y, PILOT - 0.05, 0.1, SEAT - 0.1).val()
-            cut = v.intersect(probe).Volume()
-            if (x, y) in fasteners(x0, y0):
-                if cut > 1e-5 or v.distance(probe) < 0.01:
-                    return False
-            elif cut < probe.Volume() - 1e-5:
-                return False
     return (
         len(v.Solids()) == 1
         and v.isValid()
         and overlap < 1e-5
         and gap >= 0.5
+        and check_mounts(v)
         and HEAD_D / 2 + (2.5 - 2) / 2 + 0.25 < 2.551
         and SEAT + BOARD_T - 8 >= 1.5
     )
