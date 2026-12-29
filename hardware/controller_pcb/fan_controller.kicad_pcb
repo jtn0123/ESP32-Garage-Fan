@@ -6639,7 +6639,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "267k 0.1%"
+		(property "Value" "220k"
 			(at 0 1.43 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -6685,7 +6685,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C705753"
+		(property "LCSC" "C22961"
 			(at 0 0 180)
 			(layer "F.SilkS")
 			(hide yes)

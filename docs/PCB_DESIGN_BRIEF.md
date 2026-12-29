@@ -34,7 +34,7 @@ observation proves causation. Measure the actual rail and protocol before
 ordering, then repeat on the assembled hardware. Treat 200 mA as an observed
 condition to investigate, never a guaranteed budget.
 
-Rev D separates three decisions. J1 power must be good for the fan gate.
+Rev D separates three decisions. J1 power must be present for the fan gate.
 J2 must see an adequate Type-C advertisement to supply the reservoir.
 The charger needs an independent, supervised authorization even when
 the reservoir and MCU are up. Any one of these can be unavailable while
@@ -54,14 +54,28 @@ R40 and R16 hold both inputs low during reset. The command is high only
 when **both** the latched enable and GPIO17 PWM are high. U5 takes its supply
 from the fan side of D1, after the 1 Ω R38. Its operating range extends
 down to 1.6 V. The fan's acceptable logic levels are still unknown.
-Qualify 4.75–5.25 V at J1 and require 4.50–5.25 V at TP4 under load before
-arming. Scope D+ at the cable. Check the fan input thresholds, loading,
+The design target is 4.75–5.25 V at J1 and at least 4.50 V at TP4 under load.
+Use a meter for that check. The fixture reads TP4 through GPIO1 and refuses
+to arm outside 4.35–5.40 V. With 1% dividers and ±50 mV at the ADC this never
+rejects a source inside the target, but the actual TP4 can be 4.21–5.56 V.
+U5 is rated to 5.5 V. For a supply below the target follow
+[source qualification](../hardware/controller_pcb/README.md#before-ordering).
+Scope D+ at the cable. Check the fan input thresholds, loading,
 off level, edge quality and the actual speed table. Verify the unpowered
 fan connector remains cold on USB or backup power.
 
-U13 monitors raw J1 power through the dedicated 0.1% R47/R48 divider.
-Its falling output clears U14 asynchronously. The calculated trip interval
-is 4.420–4.693 V, including reference, comparator and divider allowances.
+U13 monitors raw J1 power through its own divider, R47 (220 kΩ, 1%) and
+R48 (100 kΩ, 0.1%). Its falling output clears U14 asynchronously. The
+calculated trip interval is 3.80–4.15 V from −10 to 60 °C, including
+reference, comparator and divider allowances. It detects a lost supply, not
+a weak one. In the model the board stops running at 4.18 V or above, so the
+fan gate stays available wherever the board does. See the
+[weak supply study](../hardware/controller_pcb/studies/README.md#weak-fan-supply).
+The 267 kΩ value used at R43 would trip at 4.38–4.73 V and block the fan on a
+sagging supply, even with a battery fitted. The cost of the lower trip is
+that a dip that stays above about 4.15 V no longer disarms the fan in
+hardware. U5 then drives D+ HIGH at the sagged voltage, as the present
+controller's pull-up already does.
 R49 limits current when the open-drain comparator overrides a high GPIO7.
 R50 and R51 pull both control lines low at reset. U14 is a
 [74LVC1G74DC](https://assets.nexperia.com/documents/data-sheet/74LVC1G74.pdf)
@@ -96,7 +110,8 @@ J2 provides service data and a second power option.
   current and wake/suspend behavior. No higher-voltage PD request is made.
 - U12 senses **connector VBUS** through R43/R44 (267 kΩ and 100 kΩ,
   0.1%). Its 3V3-referenced output is high for valid VBUS. The threshold
-  model spans 4.420–4.693 V with comparator and divider allowances. Follow
+  model spans 4.38–4.73 V from −10 to 60 °C with comparator and divider
+  allowances. Follow
   the [Espressif self-powered device guidance](https://docs.espressif.com/projects/esp-usb/en/latest/esp32s3/usb_device.html).
   Disable USB pull-up/attachment when VBUS is invalid. Verify the ROM
   download path and the USB Serial/JTAG default state before relying on
@@ -417,7 +432,7 @@ low within one second.
 The [release process](../hardware/controller_pcb/README.md#regenerating-and-verifying)
 checks exported copper, hole sizes and positions, solder mask, paste, assembly
 locations and electrical connectivity. The Rev D order contains 117 placements
-across 48 catalogue numbers. An independent comparison with the
+across 49 catalogue numbers. An independent comparison with the
 [EasyEDA component library](https://easyeda.com/) covered 423 pad centres
 on 116 placements, including all eight U14 and all eight U15 pads. The largest centre
 difference was 0.234 mm at U6. The two library rows differ symmetrically.

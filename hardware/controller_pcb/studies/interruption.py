@@ -13,7 +13,9 @@ import reservoir as r
 from sense import probes
 from spice import measure
 
-TYPES = ("open", "forced_0", "forced_3.5", "forced_4.55")
+# The last level is just under the nominal 3.974 V trip.
+TYPES = ("open", "forced_0", "forced_3.5", "forced_3.95")
+J1_RATIO = 1 + 220 / 100  # R47 and R48, checked by check_board()
 CASES = tuple(product((0.44, 1.1, 1.32), (70, 100, 120), (2, 10, 30)))
 TIMES = (1, 10, 50, 100, 200, 500, 1000, 5000)
 
@@ -36,7 +38,7 @@ def circuit(mode, us):
         probes("raw", "tp4", active=True),
         "R1 tp4 0 1k",
         "C34 tp4 0 {ctp}",
-        "R47 raw sense 267k",
+        "R47 raw sense 220k",
         "R48 sense 0 100k",
         "Cpar sense 0 {cin}",
         "R19 tp4 adc 100k",
@@ -61,7 +63,7 @@ def run(mode, us):
     )
     for n, (ctp, cadc, cin) in enumerate(CASES):
         raw, tp, s, a = (data[f"{key}{n}"] for key in ("raw", "tp", "s", "a"))
-        yield mode, us, ctp, cadc, cin, raw, tp, s * 3.67, a * 2
+        yield mode, us, ctp, cadc, cin, raw, tp, s * J1_RATIO, a * 2
 
 
 def main():

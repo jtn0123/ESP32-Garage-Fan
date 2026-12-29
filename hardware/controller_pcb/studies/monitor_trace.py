@@ -23,6 +23,10 @@ MAX_TP4_DIFFERENCE_V = 0.150
 # picovolt or picoamp is far below the resolution of either converter.
 FIT_EPS = 1e-12
 MIN_SPAN_A = 0.050
+# Fit a weak source too. That is where the measured line matters most.
+# The design targets are reported separately for every prediction.
+FIT_J1 = (4.20, 5.25)
+FIT_TP4 = (4.00, 5.25)
 ERRORS = ("ok", "bus", "configuration", "late", "not_ready", "overflow", "range", "fixture", "adc")
 
 
@@ -142,8 +146,8 @@ def stable_bands(points, stats):
         raise ValueError("Investigate gaps and faults before fitting a continuous trace")
     if any(
         p.amps <= 0
-        or not 4.75 <= p.j1 <= 5.25
-        or not 4.50 <= p.bus <= 5.25
+        or not FIT_J1[0] <= p.j1 <= FIT_J1[1]
+        or not FIT_TP4[0] <= p.bus <= FIT_TP4[1]
         or not r.MIN_TP3 < p.tp3 <= 5.25
         for p in points
     ):
@@ -192,7 +196,7 @@ def fit(points, stats):
     residual = max_error(bands, intercept, slope)
     if (
         slope > 0
-        or not 4.75 - FIT_EPS <= intercept <= 5.25 + FIT_EPS
+        or not FIT_J1[0] - FIT_EPS <= intercept <= FIT_J1[1] + FIT_EPS
         or residual > MAX_RESIDUAL_V + FIT_EPS
     ):
         raise ValueError("Inconsistent load line, check source changes or non-linear droop")

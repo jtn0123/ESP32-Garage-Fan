@@ -15,6 +15,11 @@ constexpr uint8_t kBqAddress = 0x6a;
 constexpr uint32_t kMaxSampleMs = 250;
 constexpr uint32_t kMaxServiceGapMs = 500;
 constexpr uint32_t kMaxChargeMs = 12u * 60u * 60u * 1000u;
+// GPIO1 readings of TP4. These allow for 1% dividers and 50 mV at the ADC,
+// so an approved 4.75-5.25 V source is never refused. The real TP4 can be
+// 4.21-5.56 V. The low end stays above the U13 trip. Neither limit protects
+// hardware from the source. board_contract.py checks the margins.
+constexpr int kMinFanMv = 4350, kMaxFanMv = 5400;
 
 struct Sample {
   // Timestamp of the oldest reading (wrapping monotonic milliseconds).
@@ -248,7 +253,7 @@ class Fan {
   }
   bool poll(const Sample& s, bool arm_button, bool run_requested) {
     if (!run_requested || !s.measurements_ok || !s.watchdog_proven || !s.rails_stable ||
-        s.usb_attached || s.maintenance || s.fan_mv < 4500 || s.fan_mv > 5250 ||
+        s.usb_attached || s.maintenance || s.fan_mv < kMinFanMv || s.fan_mv > kMaxFanMv ||
         io_.power_interrupted())
       return reject();
     const uint32_t now = io_.now();
